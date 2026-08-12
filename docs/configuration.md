@@ -21,7 +21,7 @@ The global config file is created with `0o600` permissions (owner read/write onl
 
 Manage the default harness in the active global config with `cybervisor use <harness>`. Supported: `claude`, `codex`, `opencode`, `cursor`, `antigravity`, and `mock`. When a workspace-local config exists, the command updates that file rather than the home config.
 
-The `llm.api_key` field is required only for stages that need model-assisted post-run verification. Contract-enabled stages validate their result artifacts locally and do not invoke the verifier, so a contract-only stage slice does not require `llm.api_key`. The selected harness may still require its own credentials independent of this setting.
+The `llm` section is optional for configuration loading and daemon startup, so `cybervisor serve` can remain available without verifier credentials. A submitted or standalone task whose effective slice contains a non-contract agent stage fails task preflight when `llm.api_key` is absent; this task failure does not stop the daemon. Contract-enabled agent stages validate their result artifacts locally, and command stages use their exit status, so contract-only and command-only slices do not require `llm`. The selected harness may still require its own credentials independent of this setting.
 
 ## Stage executors
 
@@ -31,7 +31,7 @@ Stage names may contain normal text and spaces. They must not be `.` or `..` and
 
 Use `command` for a non-empty trusted shell string. A command stage cannot also define agent-only prompt, contract, iteration, artifact-hook, or read-only fields. It may define `max_retries`, `next_stage`, `cleanup`, and `backup_artifacts`. A `next_stage` route must not create a direct or indirect routing cycle that includes a command stage because command stages cannot declare an iteration limit.
 
-Command-only effective slices are promptless and do not resolve or construct a default coding harness. They need neither a harness executable nor `llm.api_key`. Mixed pipelines keep normal harness selection for their agent stages.
+Command-only effective slices are promptless and do not resolve or construct a default coding harness. They need no harness executable. Mixed pipelines keep normal harness selection for their agent stages.
 
 ## Pipeline lifecycle hooks
 
@@ -67,7 +67,7 @@ Global serialization emits `hooks` only when at least one command is present and
 
 ## Verifier configuration
 
-Use `verifier: {}` in `cybervisor.yaml` when explicitly documenting that post-run verification is enabled for the pipeline. Credentials and endpoint settings remain in `~/.cybervisor/config.yaml` under `llm`; placing `api_endpoint`, `api_key`, or `model` inside `verifier` is rejected.
+Use `verifier: {}` in `cybervisor.yaml` when explicitly documenting model-assisted post-run verification for the pipeline. Credentials and endpoint settings remain in `~/.cybervisor/config.yaml` under `llm`; placing `api_endpoint`, `api_key`, or `model` inside `verifier` is rejected. If `llm.api_key` is omitted, a task with an effective non-contract agent stage fails preflight while `cybervisor serve` continues running.
 
 ```yaml
 verifier: {}
@@ -239,9 +239,11 @@ cybervisor run "Implement feature X"
 cybervisor run --config custom.yaml              # Use specific config
 cybervisor run --start-from "Implement"          # Start fresh at this stage
 cybervisor run --start-from "Implement" --resume # Resume from last captured session
-cybervisor run --end-after "Review Code"         # Run up to and including this stage, then stop (updatable via end --after in daemon mode)
-cybervisor run --end-before "Verify"             # Stop before this stage (updatable via end --before in daemon mode)
+cybervisor run --end-after "Review Code"         # Run up to and including this stage, then stop (daemon tasks can update or clear the boundary)
+cybervisor run --end-before "Verify"             # Stop before this stage (daemon tasks can update or clear the boundary)
 ```
+
+The standalone `run` command keeps its boundary for that invocation. For daemon tasks, use `cybervisor end --clear` to remove both boundary types; see [Runtime and Daemon](/runtime-user.html) for task resolution and batch behavior.
 
 ### Self-Contained Config Flow Example
 If all active harness-backed stages define a self-contained `prompt`, or the effective slice contains only commands, the positional prompt may be omitted:

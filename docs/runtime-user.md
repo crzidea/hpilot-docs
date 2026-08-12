@@ -115,7 +115,13 @@ The daemon is controlled by client subcommands over the WebSocket connection:
 - **`cybervisor attach`** — sends a `resume` message; replays buffered events, then subscribes to live events until the task reaches a terminal state.
 - **`cybervisor cancel`** — sends a `cancel` message; the daemon aborts the running pipeline.
 - **`cybervisor logs`** — sends a `resume` message; drains all buffered events and outputs each as a JSON line to stdout.
-- **`cybervisor end`** — sends a `set_stop_stage` message; accepts `--after <stage>` (stop after this stage executes) or `--before <stage>` (stop before this stage starts). Both `--after` and `--before` are updatable mid-run via the daemon's `set_stop_stage` message.
+- **`cybervisor end`** — sends a `set_stop_stage` message; accepts exactly one of `--after <stage>` (stop after this stage executes), `--before <stage>` (stop before this stage starts), or `--clear` (remove both boundary types). The command may resolve the single running task in the current directory or target an explicit task ID. Clearing a task with no boundary is a successful no-op, and a later `--after` or `--before` can set a new boundary normally.
+
+The target must still be active: unknown or completed task IDs are rejected, and an omitted task ID requires exactly one active task in the current directory. For example, `cybervisor end my-task-id --clear` targets a task explicitly from any directory.
+
+Boundary updates take effect when the runner next checks a stage boundary. A clear issued while the bounded stage is already finishing can arrive too late to prevent the halt; this best-effort timing behavior is visible because the task reports its normal halt rather than pretending the clear took effect.
+
+On success, `cybervisor end --clear` prints `Cleared end boundary`, the task stream renders `[STOP_STAGE] end boundary cleared`, and `cybervisor status` omits both boundary fields for that task.
 
 All client commands accept `--host` and `--port` to override the daemon address. Defaults come from `~/.cybervisor/config.yaml` (`server.host`, `server.port`). The connection timeout is 5 seconds; commands exit `1` with a "daemon not reachable" message on timeout or connection failure.
 
@@ -173,10 +179,11 @@ cybervisor submit --path prompts/ --config custom.yaml --start-from Implement --
 - `--start-from` and `--resume` apply only to the first file submitted in the current invocation.
   - Every later file starts at the first configured pipeline stage.
   - Every later file starts with a fresh agent session.
-- Pipeline boundaries such as `--end-after` and `--end-before` continue to apply to every file in the batch.
+- Pipeline boundaries such as `--end-after` and `--end-before` continue to apply to every file in the batch until cleared.
 - `--end-after` and `--end-before` are mutually exclusive (this applies to all `submit` commands, not just `--path`).
-- An operator `cybervisor end --after <stage>` or `cybervisor end --before <stage>` is different from the submit-time boundary flags. During a batch, it stops the whole batch at the requested stage, leaves the halted plan in the source directory, does not submit later plans, and exits `0`.
-- Submit-time `--end-after` and `--end-before` remain per-plan boundaries: each plan is moved to `completed/` and the batch continues. Sending a redundant operator `end` for the same active target does not halt the batch.
+- Reaching either a submit-time boundary or an operator-updated `cybervisor end --after <stage>` / `cybervisor end --before <stage>` boundary stops the whole batch, leaves the halted plan in the source directory, does not submit later plans, and exits `0`.
+- `cybervisor end --clear` removes both stop-after and stop-before boundaries from the current task and drops the active batch process's effective boundary, so the current task can finish normally and every later plan is submitted without a boundary. This batch-wide effect is process-local; a new batch invocation uses its own command-line flags.
+- For a single-task `submit`, `cybervisor end --clear` changes only that task; there are no later plans to inherit the cleared boundary.
 
 ```mermaid
 flowchart TD
@@ -186,9 +193,14 @@ flowchart TD
     D -->|yes| E[Append sorted ready plans]
     D -->|no| F[Defer plan to a later scan]
     E --> G[Submit queue head]
-    G --> H{Task succeeded?}
-    H -->|yes| I[Move to completed and rescan]
+    G --> Q{Clear observed in task stream?}
+    Q -->|yes| R[Drop effective batch boundary]
+    Q -->|no| H{Task succeeded?}
+    R --> H
+    H -->|yes| S{Boundary still active?}
     H -->|no| J[Leave remaining plans and exit]
+    S -->|yes| J
+    S -->|no| I[Move to completed and rescan]
     I --> K{Pending queue empty?}
     K -->|no| G
     K -->|yes| M[Run one fresh final scan]
@@ -236,7 +248,7 @@ See [Configuration Reference](/configuration.html) for the `disabled_skills` fie
 - `cybervisor` exits with status code `130` on `SIGINT` or `SIGTERM`; process and skill cleanup runs before exit and is capped at 5 seconds. If cleanup exceeds the timeout, a hard exit occurs.
 - **In-process adapters** (Claude and Cursor) use cooperative SDK cancellation.
 - **Subprocess adapters** (OpenCode and Antigravity) use process-group termination. Antigravity receives SIGINT first, then bounded escalation.
-- **Codex** interrupts its SDK turn and closes the bundled transport if needed.
+- **Codex** interrupts its SDK turn and closes the standalone CLI transport if needed.
 - No adapter currently uses settings-file patching. Cursor calls the SDK directly and uses no external Cursor settings file. OpenCode uses serve-mode HTTP with native permission config via `OPENCODE_CONFIG_CONTENT`.
 - Evaluation events are written to `.cybervisor/logs/evaluation-events.jsonl`; verifier credentials remain in `~/.cybervisor/config.yaml`.
 - **Cursor write protection**: Cursor uses Git-backed detect-only enforcement for `read_only_paths`. Protected changes are detected after an SDK turn, left in place for manual or agent correction, and cause the stage attempt to fail. There is no proactive Cursor enforcement mode.

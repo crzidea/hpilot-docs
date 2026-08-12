@@ -140,7 +140,7 @@ The `RunningProcess` protocol requires a `cancel()` method.
 
 Cancellation behavior:
 - For subprocess-based adapters such as OpenCode, `cancel()` delegates to process-group termination.
-- Codex interrupts the active SDK turn. A daemon watchdog closes the SDK client transport if the turn remains blocked, which terminates the bundled runtime and unblocks the notification reader.
+- Codex interrupts the active SDK turn. A daemon watchdog closes the SDK client transport if the turn remains blocked, which terminates the standalone runtime and unblocks the notification reader.
 - For in-process adapters, `cancel()` stops the background SDK worker and joins the thread with a bounded timeout:
   - **Claude** cancels the running SDK task on its event loop thread (`loop.call_soon_threadsafe(task.cancel)`). Cancelling at the suspended `await` unwinds the `async for` and closes the SDK async generators cleanly, avoiding the `aclose(): asynchronous generator is already running` error that a between-iteration flag can trigger. A stop event remains as a fallback for the startup race before the task exists.
   - **Cursor** sets a `threading.Event` that the SDK thread checks between iterations.
@@ -150,7 +150,7 @@ Cancellation behavior:
 
 ## Adapter Compatibility
 
-- **Codex**: Uses the official synchronous `openai-codex` SDK and its bundled runtime.
+- **Codex**: Uses the official synchronous `openai-codex` SDK with an explicitly selected standalone Codex CLI.
   - **Communication**: One SDK client and thread are created per stage attempt. Notifications are normalized into canonical events while the SDK's collector returns the authoritative `final_response`. Assistant and reasoning deltas are ignored; completed items become whole `reply:` and `thinking:` blocks.
   - **Turn Lifecycle**: Blocking verifier decisions continue on the same thread for at most 25 attempted turns. SDK resources close on success and failure.
   - **Cancellation**: The active turn is interrupted first. If it remains blocked for five seconds, the SDK client transport is closed. Cancellation exits with code `130` and bypasses verifier continuation.
@@ -228,9 +228,21 @@ When `cybervisor run` is invoked (both bare-prompt and explicit `run` subcommand
   - **Exit Code**: Client exits `0` on `pipeline_abort`, `1` on error.
 - **`cybervisor logs`**: Sends a `resume` message; drains all buffered events and outputs each as a JSON line to stdout.
 - **`cybervisor end`**: Sends a `set_stop_stage` message.
-  - **Arguments**: Accepts `--after <stage>` or `--before <stage>` (mutually exclusive).
+  - **Arguments**: Accepts exactly one of `--after <stage>`, `--before <stage>`, or `--clear`.
   - **Resolution**: Optional `task_id` targets a specific task; otherwise uses `cwd`.
-  - **Runtime Update**: Can be updated mid-run via daemon message. The runner checks `EndStageRef` dynamically at each stage transition. (Daemon mode only; direct `run` mode is fixed at invocation).
+  - **Runtime Update**: The daemon keeps immutable submit-time boundary snapshots for halt classification and separate mutable effective boundary fields for status. Every update synchronizes the mutable fields and both `EndStageRef` instances. When a ref is supplied, its value is authoritative at every stage transition, including a cleared null value; the static submit-time stop-before value is not consulted. (Daemon mode only; direct `run` mode is fixed at invocation.)
+
+```mermaid
+flowchart LR
+    R[Run message boundary] --> S[Submit-time snapshot]
+    R --> E[Mutable effective fields]
+    E --> P[Status snapshot]
+    E --> F[Stop refs]
+    U[Update or clear] --> E
+    U --> F
+    F --> L[Runner stage-boundary checks]
+    S --> H[Halt classification]
+```
 
 All client commands accept `--host` and `--port` to override the daemon address. Defaults come from `~/.cybervisor/config.yaml` (`server.host`, `server.port`). The connection timeout is 5 seconds; commands exit `1` with a "daemon not reachable" message on timeout or connection failure.
 

@@ -106,13 +106,13 @@ This is intended. `--start-from` and `--resume` apply only to the first plan sub
 
 - A recovery run can continue the first remaining plan at the selected stage.
 - Every later plan runs from the first configured stage with a fresh session.
-- `--end-after` and `--end-before` still apply to every plan in the batch.
+- `--end-after` and `--end-before` still apply to every plan in the batch until cleared.
 
 ### Operator `end` stops the whole batch
 
 While `submit --path` is running, `cybervisor end --after <stage>` or `cybervisor end --before <stage>` is an operator halt, not a per-plan boundary. The current plan remains in the source directory, later plans are not submitted, and the batch exits successfully with status `0`. Re-run the batch when you want to process the retained plan.
 
-The submit-time flags are different: `submit --end-after` and `submit --end-before` apply to each plan, move each plan to `completed/`, and allow the batch to continue. A redundant operator `end` with the same active target does not change that behavior.
+Submit-time `submit --end-after` and `submit --end-before` boundaries also stop the batch when reached, leaving the current and later plans pending. Run `cybervisor end --clear` before the runner commits the boundary decision to let the current task complete and move to `completed/`, then drop the boundary for later plans in that batch process. The clear is best-effort near a stage boundary and does not change flags for a new `submit --path` invocation.
 
 ### `--path` directory has no `.md` files
 

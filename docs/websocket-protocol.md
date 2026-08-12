@@ -66,6 +66,7 @@ Malformed `run` messages are rejected with an `error` event using code `invalid_
   "type": "set_stop_stage",
   "stage": "Verify",
   "end_before": null,
+  "clear": false,
   "task_id": "550e8400-e29b-41d4-a716-446655440000",
   "cwd": "/workspace/project"
 }
@@ -73,14 +74,17 @@ Malformed `run` messages are rejected with an `error` event using code `invalid_
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `stage` | No | Name of the stage to stop after; the named stage is executed, then the pipeline stops; must match a stage name in the task's pipeline config; mutually exclusive with `end_before` |
-| `end_before` | No | Name of the stage to stop before; the named stage is skipped (not executed); must match a stage name in the task's pipeline config; mutually exclusive with `stage` |
+| `stage` | No | Name of the stage to stop after; the named stage is executed, then the pipeline stops; must match a stage name in the task's pipeline config; mutually exclusive with `end_before` and a true `clear` |
+| `end_before` | No | Name of the stage to stop before; the named stage is skipped (not executed); must match a stage name in the task's pipeline config; mutually exclusive with `stage` and a true `clear` |
+| `clear` | No | Boolean, default `false`; when true, removes both the stop-after and stop-before boundary and is mutually exclusive with `stage` and `end_before` |
 | `task_id` | No | The active task to modify; if absent or empty, the server searches for the running task in `cwd` |
 | `cwd` | Yes | Working directory of the requesting client; used for CWD-based task lookup when `task_id` is absent |
 
-`stage` and `end_before` are mutually exclusive — supplying both results in a `mutually_exclusive_end_stage` error. At least one of `stage` or `end_before` must be provided.
+Exactly one mode is required: a `stage`, an `end_before`, or `clear: true`. Supplying multiple modes results in `mutually_exclusive_end_stage`; omitting every mode or providing a non-boolean `clear` results in `invalid_message`.
 
 When `task_id` is absent or empty, the server finds the non-completed, non-cancelled task in the matching `cwd` (path-normalized). If exactly one such task exists, its stop stage is updated. If none exist, `unknown_task` is returned. If multiple exist, `multiple_tasks` is returned.
+
+An explicit task that is already completed is rejected with `invalid_message`; use an active task ID for updates and clears.
 
 **Server response:** `stop_stage_updated` or `error`.
 
@@ -254,7 +258,7 @@ Client may send `ping` at any time. Server responds with `pong`.
 }
 ```
 
-`halted_at_end_stage` is optional. It is present only when an operator's `cybervisor end --after/--before` command halted a batch task. The value is the operator's requested stop target. Submit-time `--end-after` and `--end-before` boundaries do not populate this field because they are normal per-plan completion boundaries.
+`halted_at_end_stage` is optional. It is present when a submit-time boundary or an operator's `cybervisor end --after/--before` update halted a task. The value is the reached stop target, allowing a batch client to retain the current plan and stop before submitting later plans.
 
 ### `event_replay` — Historical Events on Resume
 
@@ -283,6 +287,18 @@ Client may send `ping` at any time. Server responds with `pong`.
   "type": "stop_stage_updated",
   "task_id": "550e8400-e29b-41d4-a716-446655440000",
   "stage": "Verify",
+  "cleared": false,
+  "timestamp": "2026-04-02T12:00:06.000Z"
+}
+```
+
+For a clear, `stage` is absent and `cleared` is true. Normal stage updates set `cleared` to false; a clear is represented by the explicit flag rather than an empty or null stage name:
+
+```json
+{
+  "type": "stop_stage_updated",
+  "task_id": "550e8400-e29b-41d4-a716-446655440000",
+  "cleared": true,
   "timestamp": "2026-04-02T12:00:06.000Z"
 }
 ```
@@ -328,7 +344,7 @@ Extended pong (protocol v2 — when active tasks are present):
 | `end_stage` | `string \| null` | Bound: stage to stop after (executed, then pipeline stops), if set |
 | `end_before` | `string \| null` | Bound: stage to stop before, if set |
 
-Note: `pong` is a connection-level keepalive response, not tied to any specific task. The `task_id` field is included for protocol consistency but is always empty for pong events. The optional `tasks` field contains a snapshot of all non-abandoned tasks in the registry. When no tasks are active, `tasks` is an empty array `[]`. When the daemon predates this extension, `tasks` is absent entirely (clients treat it as `[]`). The `active_stage` field may be `null` during the window between task registration and first stage execution (displayed as `"initializing"` by status clients). The `status` field values are `"running"` (active, neither completed nor cancelled), `"completed"`, or `"cancelled"`. Each task snapshot also includes `cwd`, `end_stage`, and `end_before` from the original `run` message.
+Note: `pong` is a connection-level keepalive response, not tied to any specific task. The `task_id` field is included for protocol consistency but is always empty for pong events. The optional `tasks` field contains a snapshot of all non-abandoned tasks in the registry. When no tasks are active, `tasks` is an empty array `[]`. When the daemon predates this extension, `tasks` is absent entirely (clients treat it as `[]`). The `active_stage` field may be `null` during the window between task registration and first stage execution (displayed as `"initializing"` by status clients). The `status` field values are `"running"` (active, neither completed nor cancelled), `"completed"`, or `"cancelled"`. Each task snapshot also includes `cwd` and the effective `end_stage` and `end_before`; updates and clears are reflected immediately, so cleared boundaries appear as null.
 
 ### `error` — Protocol or Execution Error
 
@@ -349,7 +365,7 @@ Note: `pong` is a connection-level keepalive response, not tied to any specific 
 | `multiple_tasks` | Multiple running tasks found in the same directory; disambiguate with an explicit `task_id` |
 | `not_cancellable` | Task is not in a cancellable state |
 | `invalid_message` | Message failed validation, including requests that are no longer valid for the task's current lifecycle state |
-| `mutually_exclusive_end_stage` | Both `end_stage` and `end_before` were provided in a `run` or `set_stop_stage` message; use one or the other |
+| `mutually_exclusive_end_stage` | Multiple boundary modes were provided: both `end_stage` and `end_before` on `run`, or more than one of `stage`, `end_before`, and true `clear` on `set_stop_stage` |
 | `server_error` | Internal server error |
 
 ---
