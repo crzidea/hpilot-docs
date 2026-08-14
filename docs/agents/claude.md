@@ -6,7 +6,7 @@ title: Claude Code Harness Guide
 
 > **Audience: Users** — Operators configuring or troubleshooting the Claude Code harness adapter.
 
-The Claude Code adapter enables `cybervisor` to use Claude as a pipeline agent via the `claude-agent-sdk` Python package. It runs in-process (no CLI subprocess) and uses SDK-native options for autonomous, non-interactive operation.
+The Claude Code adapter enables `cybervisor` to use Claude as a pipeline agent via the `claude-agent-sdk` Python package. Cybervisor runs the SDK in-process and explicitly directs it to the standalone `claude` executable through the SDK's public CLI-path option.
 
 An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort` is passed to the SDK after normalization. Cybervisor does not impose an effort vocabulary; the SDK and selected model decide validity. A synchronous SDK option rejection ends the stage on its first attempt. Later SDK iteration and transport failures remain retryable and surface their SDK diagnosis separately from the preserved transcript. Omitting effort preserves the SDK default.
 
@@ -15,9 +15,10 @@ An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort
 ## Configuration and Setup
 
 ### Prerequisites
-- The `claude-agent-sdk` Python package (`>=0.2.87`) is included as a standard Cybervisor dependency — no separate install is required. The minimum version provides the `ThinkingConfigAdaptive` and `ThinkingDisplay` options needed for summarized thinking.
+- The `claude-agent-sdk` Python package (`>=0.2.87`) is included as a standard Cybervisor dependency. The minimum version provides the `ThinkingConfigAdaptive` and `ThinkingDisplay` options needed for summarized thinking.
+- A standalone Claude Code CLI must be on `PATH`; verify it with `claude --version`. Each published Cybervisor container build resolves and installs npm's current `latest` CLI release separately and removes the SDK-bundled executable from its Python environment.
 - Authentication is handled by Claude Code through the SDK. Cybervisor passes SDK `setting_sources` for user, project, and local settings, so Claude Code loads `~/.claude/settings.json`, project `.claude/settings.json`, `.claude/settings.local.json`, normal environment variables, and existing Claude Code login credentials.
-- `cybervisor doctor` verifies the SDK is importable; Claude authentication failures are surfaced by the SDK when a Claude stage starts.
+- `cybervisor doctor` verifies that the SDK is importable and the standalone CLI is on `PATH`; Claude authentication failures are surfaced by the SDK when a Claude stage starts.
 
 ### Headless and Autonomous Operation
 - The Claude adapter uses the SDK's `bypassPermissions` permission mode for fully autonomous operation.
@@ -67,4 +68,4 @@ The Claude adapter runs in-process via a background thread. When you run `cyberv
 
 ## Native session discovery
 
-Claude SDK transcripts remain in Claude's normal project store and Cybervisor does not add entries to Claude's history index. Native inspection requires the `claude` CLI; Cybervisor itself does not require that executable because its stage adapter uses the SDK. Start with `claude --resume` in the exact stage workspace and use Ctrl+A to show all projects. In the verified Claude Code 2.1.220 environment, a live Cybervisor SDK session was omitted from both picker views even though the SDK session API found the transcript; `claude --resume <session-id>` opened that same session successfully. Treat direct resume using `.cybervisor/latest-session.json` as the verified boundary when the picker omits an SDK session; other Claude Code versions may differ. Project and worktree scoping can also hide native sessions, so picker absence alone does not mean the transcript was deleted.
+Claude SDK transcripts remain in Claude's normal project store and Cybervisor does not add entries to Claude's history index. The same standalone `claude` executable used by the SDK provides native inspection. Start with `claude --resume` in the exact stage workspace and use Ctrl+A to show all projects. In the verified Claude Code 2.1.220 environment, a live Cybervisor SDK session was omitted from both picker views even though the SDK session API found the transcript; `claude --resume <session-id>` opened that same session successfully. Treat direct resume using `.cybervisor/latest-session.json` as the verified boundary when the picker omits an SDK session; other Claude Code versions may differ. Project and worktree scoping can also hide native sessions, so picker absence alone does not mean the transcript was deleted.

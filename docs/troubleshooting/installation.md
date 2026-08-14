@@ -29,7 +29,7 @@ cybervisor --version
 
 ### `Doctor: verifier blocked`
 
-`~/.cybervisor/config.yaml` is missing or the `llm.api_key` field is absent. The `llm.api_key` field is required when at least one effective non-contract stage needs model-assisted stop verification. If every effective stage for a non-mock adapter is contract-enabled, the verifier check is skipped and contract-only slices can run without `llm.api_key`.
+`~/.cybervisor/config.yaml` is missing or the `llm.api_key` field is absent. This does not prevent `cybervisor serve` from starting, but a submitted or standalone task fails preflight when its effective slice contains a non-contract agent stage. The daemon continues accepting other tasks after such a failure. Contract-only and command-only slices can run without `llm.api_key`.
 
 ```bash
 mkdir -p ~/.cybervisor

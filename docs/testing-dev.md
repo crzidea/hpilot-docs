@@ -93,7 +93,19 @@ The top-level entries cover all harnesses; the `"claude"` section overrides spec
 
 ## Docker Image Building
 
-The repository includes a single-image `Dockerfile` for the published GHCR image and local sandbox testing. The image installs `cybervisor`, Python tooling, latest Node.js, Playwright with Chromium, Claude Code, OpenCode, and the official `agy` binary. Codex uses the `openai-codex` Python package and its bundled runtime. Antigravity credentials are not built into the image; operators must provide access to an authenticated keyring or complete login in the running environment.
+The repository includes a single-image `Dockerfile` for the published GHCR image and local sandbox testing. The image installs `cybervisor`, Python tooling, latest Node.js, Playwright with Chromium, standalone Claude Code and Codex CLIs, OpenCode, and the official `agy` binary. Each image build resolves the current npm `latest` metadata for Claude Code and Codex independently from the locked Python SDK versions; Python requirements omit `openai-codex-cli-bin`, and the dependency-install layer removes the executable embedded in `claude-agent-sdk`. This keeps heavyweight runtime layers independent from ordinary Python dependency changes while allowing new CLI releases to invalidate their own layers. Antigravity credentials are not built into the image; operators must provide access to an authenticated keyring or complete login in the running environment.
+
+```mermaid
+flowchart TD
+    A[Codex npm latest metadata] --> C[Install latest standalone Codex CLI]
+    D[Claude npm latest metadata] --> E[Install latest standalone Claude CLI]
+    I[OpenCode npm latest metadata] --> J[Install latest standalone OpenCode CLI]
+    C --> F[Python dependencies without Codex runtime wheel]
+    E --> F
+    J --> F
+    F --> G[Remove SDK-bundled Claude executable]
+    G --> H[Install Cybervisor source]
+```
 
 The image declares `ENV IS_SANDBOX=1` so Claude stages can use `bypassPermissions` while the container runs as root. Host installations do not receive this declaration automatically; it is scoped to the container trust boundary only.
 

@@ -42,7 +42,7 @@ harnesses:
     api_key: your-cursor-api-key
 ```
 
-Verifier settings (required for continuation verification) are configured separately under `llm` in the same config file. See the [Configuration Reference](/configuration.html) for details.
+Verifier settings required by non-contract Cursor stages are configured separately under `llm` in the same config file. See the [Configuration Reference](/configuration.html) for details.
 
 A workspace-local `.cybervisor/config.yaml`, when present, replaces the home config completely. Put `harnesses.cursor.api_key` in that file instead for a workspace-local setup.
 

@@ -48,8 +48,8 @@ Current Cybervisor runs do not create `.cybervisor/hooks/`, `.cybervisor/hook-ev
 
 ### Agent exits immediately with no output
 
-- Confirm OpenCode is installed with `opencode --version`; for Codex, verify `python -c "import openai_codex"`.
-- Claude and Cursor use bundled Python SDKs. Antigravity requires `agy` 1.1.8 or newer on `PATH` and a completed interactive login. Run `cybervisor doctor` to verify the selected adapter.
+- Confirm OpenCode is installed with `opencode --version`; for Codex, verify both `python -c "import openai_codex"` and `codex --version`.
+- Claude requires its included Python SDK and a standalone `claude` executable on `PATH`; Cursor uses its bundled Python SDK. Antigravity requires `agy` 1.1.8 or newer on `PATH` and a completed interactive login. Run `cybervisor doctor` to verify the selected adapter.
 - Check preflight output at the top of the run for missing prerequisites.
 - For harness-specific prerequisites, authentication, or session timeouts, see the [supported harness guides](../troubleshooting/index.md#agent-specific-guides-and-troubleshooting).
 
@@ -220,7 +220,8 @@ The verifier LLM is rejecting stage completion. Common causes:
 - The verifier model is too restrictive. Try a different model in `~/.cybervisor/config.yaml`.
 - The stage contract artifact is malformed. Inspect the artifact under `.cybervisor/contracts/artifacts/` and compare it to the expected schema. Contract-enabled stages validate locally — every `block` from a contract stage is a local decision, not a verifier response.
 - The verifier endpoint is unreachable. Check `cybervisor doctor`.
-- `llm.api_key` is missing or empty. This key is required only for non-contract stages that need model-assisted stop verification. Contract-only stage slices can run without it.
+
+- `llm.api_key` is missing or empty. A task with an effective non-contract agent stage fails preflight in this case, while the daemon itself continues running. Contract-only and command-only slices do not require the verifier.
 
 For testing with deterministic approvals, use the mock LLM API:
 

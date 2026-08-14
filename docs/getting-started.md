@@ -44,9 +44,9 @@ cybervisor use mock
 
 ---
 
-## 3. Configure Verifier Credentials (Non-Mock)
+## 3. Configure Verifier Credentials for Non-Contract Tasks
 
-Mock mode needs no credentials. For real harnesses, `llm.api_key` in `~/.cybervisor/config.yaml` is required only when an effective non-contract stage uses model-assisted stop verification. Contract-enabled stages validate their result artifacts locally, so a contract-only slice can run without this key. The selected harness may still need separate credentials; `llm.api_key` configures the verifier, not the coding runtime.
+The `llm` section may be omitted when starting `cybervisor serve`, and the daemon remains running when a task lacks required verifier credentials. Configure `llm.api_key` before submitting or directly running any effective non-contract agent stage; otherwise that task fails preflight. Contract-only and command-only slices do not require this key. The selected harness may still need separate credentials because `llm.api_key` configures only the verifier, not the coding runtime.
 
 ```bash
 mkdir -p ~/.cybervisor
@@ -61,7 +61,7 @@ EOF
 chmod 600 ~/.cybervisor/config.yaml
 ```
 
-Verify connectivity:
+When configured, verify connectivity:
 
 ```bash
 cybervisor doctor
@@ -75,7 +75,7 @@ Set the global harness and optional effort default, then group stage-specific ch
 harness: claude
 model_effort: medium
 llm:
-  api_key: your-api-key
+  api_key: your-api-key # Required when the effective task includes a non-contract agent stage
 
 stage_overrides:
   Plan:
@@ -124,7 +124,7 @@ Environment variables and Cursor CLI login state are not used. Run `cybervisor d
 
 ### The `claude` Harness
 
-The `claude` harness uses the `claude-agent-sdk` Python SDK and runs in-process (no CLI binary needed). The SDK is included as a standard Cybervisor dependency, so no separate install is required. Authentication requires a supported provider credential such as `ANTHROPIC_API_KEY`. Run `cybervisor doctor` to verify the adapter reports ready. See the [Claude Code Harness Guide](/agents/claude.html) for full setup details.
+The `claude` harness uses the included `claude-agent-sdk` Python SDK and an explicitly selected standalone `claude` executable. Install Claude Code so `claude --version` succeeds; the Cybervisor container already provides it. Authentication requires a supported provider credential such as `ANTHROPIC_API_KEY`. Run `cybervisor doctor` to verify both the SDK and CLI are ready. See the [Claude Code Harness Guide](/agents/claude.html) for full setup details.
 
 ### The `antigravity` Harness
 
