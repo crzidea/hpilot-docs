@@ -170,6 +170,7 @@ cybervisor submit --path prompts/ --config custom.yaml --start-from Implement --
   2. Rename it to its final `.md` name.
 - An invocation needs at least one ready plan initially. An empty directory, an initial set containing only unstable plans, or a nonexistent directory produces an actionable error.
 - On success, the processed file moves to `<path>/completed/`. The directory is created automatically, and a same-named destination is replaced.
+- If a successful task already deleted, renamed, or relocated its source plan, Cybervisor logs that the source was already absent, skips the move to `completed/`, and continues the batch.
 - On failure, processing stops immediately. The failing plan and all queued or unstable plans remain at the top level.
 - Files already in `completed/` are never re-processed.
 - A resolved source path is accepted at most once per invocation. Reusing the same source name after it was processed waits for a later invocation.
