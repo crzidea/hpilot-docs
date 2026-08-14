@@ -19,6 +19,21 @@ Cybervisor passes any normalized explicit effort to each SDK turn and sends noth
 - Reply and reasoning deltas are ignored. Complete SDK message and reasoning items are rendered once when their item lifecycle finishes.
 - The SDK's final response is the authoritative stage reply.
 
+### Shell command logs
+
+When Codex reports a command through a recognized `bash -lc` or `zsh -lc` wrapper, Cybervisor shows the logical command separately from the shell metadata while keeping the canonical tool name `Bash`:
+
+```text
+tool call: Bash
+  command: pwd
+  shell: /bin/bash
+  shell_args: -lc
+```
+
+Absolute and bare shell names are supported, so `/bin/zsh -lc pwd` reports `shell: /bin/zsh` and `zsh -lc pwd` reports `shell: zsh`. Safely removable outer quotes are omitted from the displayed command while inner quoting and shell syntax are preserved. Unrecognized or ambiguous command shapes remain unchanged in the `command` field and do not receive `shell` or `shell_args` fields.
+
+This normalization affects logs only. Cybervisor does not change the command sent to Codex, protocol traffic, subprocess launch behavior, quoting, environment, login-shell behavior, working directory, or read-only-path enforcement.
+
 ```mermaid
 flowchart TD
     A[Start SDK thread] --> B[Run turn]
