@@ -117,13 +117,14 @@ Sends SIGINT to the active subprocess group. The pipeline aborts gracefully via 
 ```json
 {
   "type": "resume",
-  "task_id": "550e8400-e29b-41d4-a716-446655440000"
+  "task_id": "550e8400-e29b-41d4-a716-446655440000",
+  "after_sequence": 42
 }
 ```
 
-Sent by a client that disconnected mid-task. The server replies with an `event_replay` batch of all buffered events for that task. If the replay payload exceeds the protocol size limit, the daemon sends ordered `event_replay_chunk` frames from `chunk_index: 0` through `chunk_index: chunk_count - 1`. If the task is still running, the resumed socket becomes the live event target for all subsequent updates. If the task already completed, the replay remains available until reconnect TTL cleanup with `live_resume: false`.
+Sent by a client that disconnected mid-task. `after_sequence` is an optional non-negative cursor; when present, replay contains only task events with a larger `sequence`, while an omitted cursor retains full-history attach/log behavior. The daemon serializes replay and the replay-to-live handoff so an event produced at the boundary is delivered once and in order. If the cursor is older than the retained ring-buffer window, the server returns `error` with code `replay_gap` rather than silently skipping events. Large replay payloads use ordered `event_replay_chunk` frames. Completed-task replay remains available until reconnect TTL cleanup with `live_resume: false`.
 
-**Server response:** `event_replay` (if task found and still active/complete), `error` (if task not found or TTL expired).
+**Server response:** `event_replay` (if task found and the cursor is available), `error` with `unknown_task` (task not found or TTL expired), or `error` with `replay_gap` (cursor predates retained history).
 
 ---
 
@@ -277,7 +278,7 @@ Client may send `ping` at any time. Server responds with `pong`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `events` | `array` | Array of server event objects (all types above) |
+| `events` | `array` | Ordered server event objects; each buffered task event includes a monotonically increasing integer `sequence` |
 | `live_resume` | `boolean` | `true` if task is still running; `false` if already complete |
 
 ### `stop_stage_updated` — Confirm Stop Stage Change

@@ -31,6 +31,10 @@ When using custom ports, pass `--host` and `--port` to every client command:
 cybervisor status --host 127.0.0.1 --port 9000
 ```
 
+### Accepted task stream reports unknown status
+
+After `run_accepted`, Cybervisor makes three bounded cursor-based resume attempts. If all fail, `submit` reports that the named task status is unknown and exits non-zero without a traceback. Do not resubmit immediately: the original task may still be running. Restore daemon connectivity and use `cybervisor status --task-id <id>` or `cybervisor attach <id>`; inspect `.cybervisor/logs/services/daemon.jsonl` for connection context. A batch leaves the current and later plans pending in this state.
+
 ### `nested_task_rejected` when submitting
 
 You submitted a new task from a directory that already has a running daemon task. Submit from a different directory, or cancel the existing task first.
@@ -74,7 +78,7 @@ uv tool upgrade cybervisor
 
 cybervisor terminates descendant processes at two points: after each stage (process group kill plus individual PID fallback) and after the full pipeline (process-tree sweep). If a process survives both:
 
-- Check `.cybervisor/logs/cybervisor.log.jsonl` for entries with `"status": "Cleanup"` — these show which PIDs were targeted and whether SIGTERM/SIGKILL was sent.
+- Check disposable `.cybervisor/logs/cybervisor.log.jsonl` for entries with `"status": "Cleanup"` — these show which PIDs were targeted and whether SIGTERM/SIGKILL was sent.
 - A process that called `setpgid` or `setsid` to leave the agent's process group and was then reparented to init (because its parent exited) may not be discoverable by the pipeline-level sweep. This is a known limitation.
 - To check for remaining processes: `ps aux | grep -E 'vite|npm|node'` or use `psutil` to walk the process tree from the cybervisor process.
 

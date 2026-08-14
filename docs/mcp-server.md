@@ -185,11 +185,11 @@ The namespaced file tools are:
 
 - `file_read` reads bounded UTF-8 content and can select line or byte ranges.
 - `file_list` lists direct entries with names, relative paths, types, and sizes.
-- `file_search` searches file names and bounded file contents.
+- `file_search` searches file names and bounded file contents incrementally, stops traversal at the requested result bound, and skips `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `build`, and `dist` only when searching from the workspace root; requesting one of those directories directly remains supported.
 - `file_write` atomically creates or replaces a text file.
 - `file_edit` replaces an exact text fragment only when the expected occurrence count matches.
 
-Cybervisor preserves annotations supplied by yieldshell. File tool annotations identify read-only, modifying, destructive, and idempotent operations. File tool names use the `file_` namespace so they cannot collide with yieldshell names.
+Cybervisor preserves annotations supplied by yieldshell. File tool annotations identify read-only, modifying, destructive, and idempotent operations. File tool names use the `file_` namespace so they cannot collide with yieldshell names. Cybervisor admits at most four blocking file operations to dedicated worker threads at once; queued requests wait asynchronously, a cancelled request that has not been admitted does not start, and a modifying operation that already started is allowed to finish its atomic durability work. Cybervisor never retries an MCP tool call after an ambiguous transport result.
 
 ## Workspace isolation
 
@@ -213,16 +213,16 @@ Yieldshell commands default to the workspace root, and a requested command worki
 - `400 Bad Request` or `415 Unsupported Media Type` from `/mcp` commonly means invalid MCP JSON or `Content-Type`.
 - `413 Request Entity Too Large` means the configured maximum request body size was exceeded.
 
-Authentication failures are rate-limited in structured logs written to `.cybervisor/logs/cybervisor.log.jsonl`. Tool output, OAuth tokens, and client secrets are not recorded by request logging.
+Authentication failures are rate-limited in persistent structured logs written to `.cybervisor/logs/services/mcp.jsonl`. Tool output, OAuth tokens, and client secrets are not recorded by request logging.
 
 ## MCP tool-call logging
 
-Cybervisor records each MCP call in `.cybervisor/logs/cybervisor.log.jsonl` as a start event followed by either a completion or failure event. The start and outcome records share one full `correlation_id`, so you can match a request with its duration and any failure details.
+Cybervisor records each MCP call in `.cybervisor/logs/services/mcp.jsonl` as a start event followed by either a completion or failure event. The start and outcome records share one full `correlation_id`, so you can match a request with its duration and any failure details.
 
 Follow the structured records while the server is running:
 
 ```bash
-tail -f .cybervisor/logs/cybervisor.log.jsonl
+tail -f .cybervisor/logs/services/mcp.jsonl
 ```
 
 Each record contains `timestamp` and `event`. Start records contain exactly one tool-name field, `tool`, plus `correlation_id` and a sanitized `arguments` object. Completion records contain `tool`, `correlation_id`, and `duration_ms`. Failure records contain those fields plus an `error` object with a short `category` and `message`. The legacy `tool_name`, `params`, and `success` fields are not emitted.

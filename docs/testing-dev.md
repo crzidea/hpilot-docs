@@ -20,11 +20,17 @@ Key unit test files in `tests/unit/` include:
 - `test_adapter_registry.py` — Harness adapter registry
 - `test_completions.py` — Shell completion script generation and dynamic completer wiring
 - `test_daemon_lock.py` — Daemon lock file management and stale-lock recovery
+- `test_mcp_dispatcher.py` and `test_mcp_search.py` — bounded worker dispatch, cancellation semantics, incremental traversal, exclusions, and symlink safety
+- `test_client_reconnect.py` and `test_daemon_replay_sequences.py` — cursor replay, repeated disconnects, exactly-once consumption, replay gaps, and handoff ordering
 
-Run the unit tests:
+Run focused reliability tests while implementing:
+
 ```bash
-uv run pytest
+uv run pytest tests/unit/test_mcp_dispatcher.py tests/unit/test_mcp_search.py tests/unit/test_client_reconnect.py tests/unit/test_daemon_replay_sequences.py
+uv run pytest tests/integration/test_serve_mcp_reliability.py --run-integration
 ```
+
+The combined regression uses synchronized barriers rather than sleeps to hold a file worker while daemon traffic, a durable write, a submit disconnect/resume, and persistent diagnostic correlation proceed on the shared loop. It also asserts one server-side modifying-tool start so ambiguous transport loss never causes an automatic write retry.
 
 ---
 

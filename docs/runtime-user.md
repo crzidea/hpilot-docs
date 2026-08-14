@@ -79,7 +79,7 @@ The daemon acquires an exclusive lock via `.cybervisor/daemon.lock` at startup. 
 
 ### Reconnect and Resume
 
-A disconnected client can reconnect and send a `resume` message with the original `task_id`. The daemon replies with an `event_replay` of all buffered history and, if the task is still running, re-registers the socket as the live event target. Reconnect is gated by the `reconnect_ttl_seconds` setting — after that window closes, the task is cleaned up as abandoned.
+Every task event has a stable per-task sequence. After `submit` receives `run_accepted`, a transport loss triggers three short exponential-backoff connection attempts that send only `resume` for the original task ID and the last completed sequence; Cybervisor never sends a second `run`. The daemon replays only unseen buffered events and then atomically makes the replacement socket live. If the cursor predates retained history, the task expired, or all attempts fail, the client exits non-zero and reports that task status is unknown rather than claiming task failure. Use `status` or `attach` with the printed task ID to investigate.
 
 ### Background Daemonization
 
@@ -111,7 +111,7 @@ The daemon is controlled by client subcommands over the WebSocket connection:
 - **`cybervisor usage`** — queries local direct-run and daemon-task history. It does not require a running daemon. See [Local Usage Metrics](/usage-metrics.html).
 
 - **`cybervisor status`** — checks whether the daemon is reachable; when reachable, prints running task IDs and stages. This command is strictly read-only — it never creates or modifies any task.
-- **`cybervisor submit`** — sends a `run` message; streams all pipeline events and returns the pipeline exit code on `run_complete`. Accepts a positional prompt argument or reads the task description from stdin. When no prompt is provided and all selected stages have self-contained `prompt_template` values, the task runs without an objective prompt (config-driven promptless execution). Also supports `--path <dir>` for batch submission of `.md` files (see Batch Submit below).
+- **`cybervisor submit`** — sends one `run` message; streams all pipeline events, resumes an accepted task after bounded transport loss, and returns the pipeline exit code on `run_complete`. Accepts a positional prompt argument or reads the task description from stdin. When no prompt is provided and all selected stages have self-contained `prompt_template` values, the task runs without an objective prompt (config-driven promptless execution). Also supports `--path <dir>` for batch submission of `.md` files (see Batch Submit below).
 - **`cybervisor attach`** — sends a `resume` message; replays buffered events, then subscribes to live events until the task reaches a terminal state.
 - **`cybervisor cancel`** — sends a `cancel` message; the daemon aborts the running pipeline.
 - **`cybervisor logs`** — sends a `resume` message; drains all buffered events and outputs each as a JSON line to stdout.
@@ -125,7 +125,7 @@ On success, `cybervisor end --clear` prints `Cleared end boundary`, the task str
 
 All client commands accept `--host` and `--port` to override the daemon address. Defaults come from `~/.cybervisor/config.yaml` (`server.host`, `server.port`). The connection timeout is 5 seconds; commands exit `1` with a "daemon not reachable" message on timeout or connection failure.
 
-The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html).
+The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html). Batch submission moves a plan only after an uninterrupted or recovered successful `run_complete`; an unknown accepted-task outcome stops the batch and leaves the current and later plans pending because a task may still be running.
 
 ## Live stderr output
 
@@ -251,7 +251,7 @@ See [Configuration Reference](/configuration.html) for the `disabled_skills` fie
 - **Subprocess adapters** (OpenCode and Antigravity) use process-group termination. Antigravity receives SIGINT first, then bounded escalation.
 - **Codex** interrupts its SDK turn and closes the standalone CLI transport if needed.
 - No adapter currently uses settings-file patching. Cursor calls the SDK directly and uses no external Cursor settings file. OpenCode uses serve-mode HTTP with native permission config via `OPENCODE_CONFIG_CONTENT`.
-- Evaluation events are written to `.cybervisor/logs/evaluation-events.jsonl`; verifier credentials remain in `~/.cybervisor/config.yaml`.
+- Evaluation events are written to disposable `.cybervisor/logs/evaluation-events.jsonl`; verifier credentials remain in `~/.cybervisor/config.yaml`. Persistent daemon and MCP diagnostics append to `.cybervisor/logs/services/daemon.jsonl` and `.cybervisor/logs/services/mcp.jsonl` and survive new task cleanup.
 - **Cursor write protection**: Cursor uses Git-backed detect-only enforcement for `read_only_paths`. Protected changes are detected after an SDK turn, left in place for manual or agent correction, and cause the stage attempt to fail. There is no proactive Cursor enforcement mode.
 - **Git scope**: Non-OpenCode adapters protect only Git-visible files. Ignored paths are outside protection, and an ignored or uncovered pattern produces a warning naming that pattern.
 

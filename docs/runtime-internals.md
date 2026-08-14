@@ -196,10 +196,12 @@ When `cybervisor run` is invoked (both bare-prompt and explicit `run` subcommand
 
 ## Generated Artifacts
 
-- `.cybervisor/logs/cybervisor.log.jsonl`: Structured run log.
-  - **Cleanup**: All contents under `.cybervisor/logs/` are removed and directories recreated before each standalone run, before each daemon task execution, and at daemon startup (after lock acquisition).
+- `.cybervisor/logs/cybervisor.log.jsonl`: Structured disposable run log.
+  - **Cleanup**: Run startup removes only `.cybervisor/logs/cybervisor.log.jsonl`, `.cybervisor/logs/evaluation-events.jsonl`, and `.cybervisor/logs/stages/`, then recreates the stage directory. Persistent `services/` and unrelated future log paths are preserved.
   - **Exceptions**: Non-log state (locks, backups, contracts, artifacts) is not affected.
   - **Errors**: Cleanup failures are logged as warnings and do not abort the run.
+- `.cybervisor/logs/services/daemon.jsonl`: Persistent daemon lifecycle and connection diagnostics, including task context on disconnect when known.
+- `.cybervisor/logs/services/mcp.jsonl`: Persistent sanitized and correlated MCP lifecycle and tool diagnostics.
 - `.cybervisor/logs/stages/<stage_name>.jsonl`: Captured transcript per stage; created fresh as each stage executes — stale stage JSONL files from previous runs are removed during log cleanup.
 - `.cybervisor/backups/<stage_name>/<timestamp>/`: Versioned backups of stage artifacts after successful completion; each timestamped directory preserves one run's artifacts; never wiped by the artifact reset step.
 - `.cybervisor/contracts/artifacts/*.yaml`: Optional stage-result artifacts for contract-enabled stages.
@@ -215,11 +217,11 @@ When `cybervisor run` is invoked (both bare-prompt and explicit `run` subcommand
 - **`cybervisor status`**: Sends a `ping` message.
   - **Exit Code**: Exits `0` if the daemon is reachable, `1` otherwise.
   - **Output**: Reads the extended `pong` response containing active task snapshots (protocol v2) and prints running task IDs and stages. Excludes tasks with status `"completed"` or `"cancelled"`. Displays `"initializing"` if active stage is null.
-- **`cybervisor submit`**: Sends a `run` message.
+- **`cybervisor submit`**: Sends one `run` message. Once accepted, the client retains its logical event cursor across up to three replacement connections, discards incomplete connection-local chunks, and sends only cursor-bearing `resume` messages.
   - **Behavior**: Streams pipeline events and returns the pipeline exit code on `run_complete`.
   - **Input**: Accepts positional prompt or stdin. Positional argument takes precedence if both are present.
   - **Promptless Run**: If all stages in the slice have a self-contained `prompt_template`, runs without an objective. Otherwise, exits with an error showing which stages require a prompt.
-- **`cybervisor attach`**: Sends a `resume` message.
+- **`cybervisor attach`**: Sends a `resume` message and uses the same logical event consumer as submit for replay frames, chunks, rendering, terminal state, and stop-boundary state.
   - **Behavior**: Replays buffered events (handles chunked payloads) and streams live events until termination.
   - **Resolution**: If `task_id` is omitted, auto-resolves to the single running task in current directory (errors if zero or multiple tasks).
 - **`cybervisor cancel`**: Sends a `cancel` message.
