@@ -100,6 +100,32 @@ Git-ignored paths are intentionally outside protection. An uncovered or ignored 
     - Walks the process tree via `psutil.Process(os.getpid()).children(recursive=True)` to discover and terminate any orphans that escaped stage-level cleanup.
 14. Removes only process-owned runtime state on success, failure, or interrupt. Agent settings files are never patched or restored by Cybervisor.
 
+## Iteration-Aware Runtime Resolution
+
+The immutable runtime snapshot stores stage-level runtime fields plus an optional non-recursive integer-threshold mapping. The single stage resolver requires a positive current iteration, combines the global harness, stage fields, every applicable threshold in ascending order, and the global effort fallback, then returns the effective runtime triple with selected-threshold diagnostic metadata. The diagnostic threshold is excluded from runtime equality so a same-triple threshold cannot invalidate continuation.
+
+```mermaid
+flowchart TD
+    A[Runner increments visit count on a fresh routed visit] --> B[Reload active runtime snapshot for attempt]
+    B --> C[Apply stage-level harness, model, and effort]
+    C --> D[Apply thresholds at or below current iteration in numeric order]
+    D --> E[Apply global effort fallback if still unset]
+    E --> F{Effective triple changed?}
+    F -->|Yes| G[Clear continuation and select effective adapter]
+    F -->|No| H[Keep compatible continuation state]
+    G --> I[Validate, log, account, and launch]
+    H --> I
+    I --> J{Attempt succeeds and route revisits stage?}
+    J -->|Yes| A
+    J -->|Retry| B
+```
+
+Startup paths without initialized runner counters resolve iteration 1 for persisted-session matching. The runner reloads once per attempt, passes the already-incremented visit count only for harness-backed execution, and leaves command stages on the common hook snapshot without runtime resolution. Candidate enumeration calls the same resolver for iteration 1 and every configured threshold, deduplicates by the harness/model/effort triple, and intentionally ignores pipeline `max_iterations`; standalone startup, daemon startup, doctor, adapter discovery, and skill preparation consume this conservative set.
+
+Canonical config loading first inspects the original YAML node spelling under `stage_overrides.*.iterations`, then performs normal safe loading and typed validation. This prevents YAML coercion from accepting quoted integers, booleans, floats, leading zeroes, signs, separators, or alternate bases. Canonical writing retains explicit empty schedules, emits numeric integer keys in ascending order, normalizes harness and effort values, preserves stage and model strings, and allows unrelated updates such as `cybervisor use` to copy complete override objects.
+
+Structured `Running` records and `stage_start` events add `runtime_iteration_threshold` only when a threshold applies. Session metadata matching and usage records continue to consume the actual effective harness, model, and effort, so diagnostic metadata neither changes identity nor introduces a second accounting model.
+
 ## Live stderr and canonical events
 
 All adapters emit canonical log events through `stream_logging`. Each stderr line is prefixed with `[StageName][adapter_name]`, where `adapter_name` is the canonical lowercase `descriptor.name` (for example `claude`, `codex`). Never use `display_name` for log prefixes — it is reserved for product-facing prose. The three canonical event kinds are:

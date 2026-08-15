@@ -314,10 +314,16 @@ stage_overrides:
     model: gpt-5.6
     effort: xhigh
   Review Code:
-    effort: high
+    model: openai/gpt-5.6-mini
+    iterations:
+      2:
+        model: openai/gpt-5.6-codex
+      4:
+        model: openai/gpt-5.6-pro
+        effort: high
 ```
 
-Resolution, capability support, reload behavior, and legacy migration are in the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides).
+Iteration thresholds are cumulative and use the stage's successful visit count: the example escalates the review model at iterations 2 and 4, inherits medium effort until iteration 4, and retains each selected value on later visits. Retries do not advance the schedule, command stages remain outside runtime resolution, and the active config still reloads at every attempt boundary. Resolution, strict threshold syntax, adapter switching, diagnostics, cumulative preflight, `cybervisor use` preservation, and legacy migration are in the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides).
 
 ### `backup_artifacts` {#backup_artifacts}
 

@@ -83,10 +83,16 @@ stage_overrides:
     model: gpt-5.6
     effort: xhigh
   Review Code:
-    effort: high
+    model: openai/gpt-5.6-mini
+    iterations:
+      2:
+        model: openai/gpt-5.6-codex
+      4:
+        model: openai/gpt-5.6-pro
+        effort: high
 ```
 
-Each override may set `harness`, `model`, `effort`, any subset, or nothing. See [Configuration Reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for resolution order, adapter destinations, provider-owned effort validity, reload behavior, and migration.
+Each override may set `harness`, `model`, `effort`, any subset, or nothing. The optional `iterations` mapping applies cumulative field changes starting at positive integer stage visits; retries keep their current visit, while the active config still reloads before each attempt. The example uses mini/medium at iteration 1, codex/medium at iterations 2–3, and pro/high from iteration 4. See [Configuration Reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for strict syntax, inheritance, adapter switching, diagnostics, validation, `cybervisor use` preservation, and migration.
 
 ---
 
