@@ -54,7 +54,7 @@ For the repository layout and package structure, see [Development](/development.
 |----------|---------------|
 | [Runtime and Daemon — Developer Reference](/runtime-internals.html) | Pipeline lifecycle, adapter compatibility, generated artifacts |
 | [Native Session Verification Report](/native-session-verification.html) | Metadata-only evidence for native session persistence and discovery boundaries |
-| [Testing Reference](/testing-dev.html) | Unit test suite layout, mock API server, Docker image building |
+| [Testing Reference](/testing-dev.html) | Unit test suite layout, mock API server, and filesystem-sandbox development |
 | [Updating — Developer Reference](/updating-dev.html) | Repo update and release publishing |
 | [Development](/development.html) | Repository layout, local setup, tests, and release workflow |
 | [Adding an Adapter](/contributing/adding-an-adapter.html) | Maintainer contract for new harness adapters |

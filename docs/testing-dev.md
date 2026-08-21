@@ -1,12 +1,12 @@
 ---
-title: Testing and Docker Image Reference
+title: Testing and Filesystem Sandbox Reference
 ---
 
-# Testing and Docker Image Reference
+# Testing and Filesystem Sandbox Reference
 
 > **Audience: Developers** — Contributors modifying or testing the `cybervisor` codebase.
 
-This document describes the test suite layout, E2E smoke tests, the mock LLM API server, and container building.
+This document describes the test suite layout, E2E smoke tests, the mock LLM API server, and Linux filesystem-sandbox development.
 
 ---
 
@@ -97,41 +97,32 @@ The top-level entries cover all harnesses; the `"claude"` section overrides spec
 
 ---
 
-## Docker Image Building
+## Filesystem Sandbox Development
 
-The repository includes a single-image `Dockerfile` for the published GHCR image and local sandbox testing. The image installs `cybervisor`, Python tooling, latest Node.js, Playwright with Chromium, standalone Claude Code and Codex CLIs, OpenCode, and the official `agy` binary. Each image build resolves the current npm `latest` metadata for Claude Code and Codex independently from the locked Python SDK versions; Python requirements omit `openai-codex-cli-bin`, and the dependency-install layer removes the executable embedded in `claude-agent-sdk`. This keeps heavyweight runtime layers independent from ordinary Python dependency changes while allowing new CLI releases to invalidate their own layers. Antigravity credentials are not built into the image; operators must provide access to an authenticated keyring or complete login in the running environment.
+The Linux filesystem sandbox implementation lives under `src/cybervisor/sandbox/`. Its policy builder and capability probes are root-free unit-test targets; real mount namespace, COW, lifecycle, MCP, carve-out, and Docker-socket behavior is covered by Linux-gated integration and E2E suites. The sandbox is Linux-only with no Docker fallback; probes and lifecycle naming use filesystem-sandbox terminology, the writable layer is bounded with an explicit out-of-space diagnostic, and mount planning covers separate host filesystems via nested COW or read-only exposure with warnings.
 
-```mermaid
-flowchart TD
-    A[Codex npm latest metadata] --> C[Install latest standalone Codex CLI]
-    D[Claude npm latest metadata] --> E[Install latest standalone Claude CLI]
-    I[OpenCode npm latest metadata] --> J[Install latest standalone OpenCode CLI]
-    C --> F[Python dependencies without Codex runtime wheel]
-    E --> F
-    J --> F
-    F --> G[Remove SDK-bundled Claude executable]
-    G --> H[Install Cybervisor source]
-```
-
-The image declares `ENV IS_SANDBOX=1` so Claude stages can use `bypassPermissions` while the container runs as root. Host installations do not receive this declaration automatically; it is scoped to the container trust boundary only.
-
-### Local Build and Dev Sandbox
-
-Build the local image:
 ```bash
-docker build -t cybervisor:local .
+uv run pytest tests/unit/test_sandbox_foundations.py tests/unit/test_sandbox_mountplan.py tests/unit/test_sandbox_helper.py tests/unit/test_sandbox_lifecycle.py tests/unit/test_sandbox_background.py tests/unit/test_sandbox_docker_socket.py
+uv run pytest --run-integration tests/integration/test_serve_sandbox.py
+uv run pytest --run-e2e tests/e2e/test_mcp_sandbox.py
 ```
 
-For the usual local development loop, use the dev sandbox script:
+The privileged suites auto-skip when Linux, OverlayFS, or non-interactive privileged setup is unavailable. CI runs them on a Linux worker after confirming `sudo -n -- true`.
+
+### Local development sandbox
+
+Use the host checkout launcher:
+
 ```bash
 scripts/dev-sandbox.sh
 ```
 
-It requires `mcp.client_id` and `mcp.client_secret` in `~/.cybervisor/config.yaml`, upgrades every locked dependency to the newest compatible release, reinstalls the host `cybervisor` CLI from the current checkout with upgraded dependencies, builds `cybervisor:local` from the refreshed lockfile, replaces the matching sandbox container for the current directory, and runs the sandbox attached with the daemon on port `8766` and the OAuth-protected MCP server on port `8767`. Review and commit the resulting `uv.lock` changes before publishing. Pass a different daemon port as the first argument; the MCP port defaults to the next port. Pass both ports to override them independently, for example `scripts/dev-sandbox.sh 9000 9100`. For ChatGPT or Gemini Spark, expose the MCP port through HTTPS and pass the exact external endpoint with `scripts/dev-sandbox.sh 9000 9100 --mcp-public-url https://workspace.example.com/mcp`, then enter the same configured client ID and secret in the client's manual OAuth fields.
+The script reinstalls the current checkout as a `uv` tool and starts `cybervisor sandbox` with the daemon on port `8766` and authenticated MCP on port `8767`. It does not build an image, pull a registry artifact, or replace a container. Pass a daemon port and optional MCP port as positional arguments; add `--mcp-public-url https://workspace.example.com/mcp` when an external OAuth client needs a canonical HTTPS endpoint.
 
-To run a generated-project smoke test, prepare an isolated workspace first:
+For a generated-project smoke test, prepare an isolated workspace and launch the installed host checkout:
+
 ```bash
 ./scripts/e2e-demo-simple-project.sh --dir .tmp/e2e-demo
 cd .tmp/e2e-demo
-cybervisor sandbox --image cybervisor:local --no-pull
+cybervisor sandbox
 ```

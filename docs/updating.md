@@ -19,9 +19,13 @@ Newer version available: X.Y.Z (current: A.B.C). Run `uv tool upgrade cybervisor
 
 Key behavior:
 - The check runs entirely in a daemon thread and never blocks the main process. Network timeouts (10 seconds) are swallowed silently.
-- For `sandbox`, the upgrade check runs on the host before the Docker container starts; the container inherits the installed version.
-- The current version is logged at startup: `cybervisor CLI X.Y.Z` for `run` and `sandbox`, `cybervisor daemon X.Y.Z` for `serve`. For `sandbox`, the CLI line also shows `(latest: X.Y.Z)` when a newer release is available on PyPI (see [Testing and Sandbox — Version Output](testing.md#version-output)).
+- For `sandbox`, the upgrade check runs before privileged filesystem setup; the daemon uses the same installed host version.
+- The current version is logged at startup as `cybervisor CLI X.Y.Z` for `run` and `cybervisor daemon X.Y.Z` for `serve`, including the daemon launched by `sandbox`.
 - To upgrade, run `uv tool upgrade cybervisor` (or `pip install --upgrade cybervisor`).
+
+## Release note: Linux filesystem sandbox cutover
+
+The Docker-image sandbox runtime was removed. `cybervisor sandbox` is now Linux-only and uses a private mount namespace, OverlayFS, and `chroot` against the installed host filesystem. The `--image`, `--no-pull`, `--name`, and `--group-add` flags and the published sandbox image pipeline were removed; update automation to use `--mount` persistence carve-outs and ensure privileged setup is available. `--docker` now exposes only the opt-in host Unix socket and can bypass filesystem write protection.
 
 ## Update A Released Install
 

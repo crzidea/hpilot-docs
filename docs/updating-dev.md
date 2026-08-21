@@ -24,4 +24,4 @@ If you are preparing a new package release, use the repo helper from the reposit
 ./scripts/publish.sh patch
 ```
 
-Replace `patch` with `minor` or `major` when appropriate. The script requires a clean git working tree, bumps the version, refreshes `uv.lock`, creates a release commit and annotated git tag like `v0.7.1`, and pushes the commit and tag. The tag triggers the repository's release workflow, which publishes the Python package and builds the multi-platform GHCR image directly from this repository's `Dockerfile`.
+Replace `patch` with `minor` or `major` when appropriate. The script requires a clean git working tree, bumps the version, refreshes `uv.lock`, creates a release commit and annotated git tag like `v0.7.1`, and pushes the commit and tag. The tag triggers the repository's release workflow, which runs CI and publishes the Python package. There is no sandbox image build or registry manifest.

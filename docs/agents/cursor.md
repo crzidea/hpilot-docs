@@ -62,8 +62,6 @@ When the main agent delegates work through a completed `task` tool call, the SDK
 
 Empty, malformed, missing, or failed task results degrade safely — no content is fabricated and the stage continues normally.
 
-The adapter does not use ACP session modes or JSON-RPC.
-
 ## Continuation and Sessions
 
 - When the verifier blocks a reply, Cybervisor sends a continuation prompt through the same live SDK agent session.

@@ -33,9 +33,9 @@ mcp:
   client_secret: paste-the-generated-secret-here
 ```
 
-`mcp.token` and `CYBERVISOR_MCP_TOKEN` are not used. Cybervisor deliberately does not read OAuth credentials from workspace-local `.cybervisor/config.yaml`, `cybervisor.yaml`, environment variables, or command-line arguments. The sandbox reads the same home config through its existing home-directory mount, so the credentials do not appear in Docker arguments or forwarded environment variables.
+`mcp.token` and `CYBERVISOR_MCP_TOKEN` are not used. Cybervisor deliberately does not read OAuth credentials from workspace-local `.cybervisor/config.yaml`, `cybervisor.yaml`, environment variables, or command-line arguments. The filesystem sandbox reads the same home config through its COW filesystem view, so the credentials do not appear in privileged-helper or daemon process arguments.
 
-If either value is missing or empty, `serve --mcp` fails before opening the listener and `sandbox --mcp` fails before checking Docker, pulling an image, or creating a container.
+If either value is missing or empty, `serve --mcp` fails before opening the listener and `sandbox --mcp` fails before capability probes or privileged filesystem setup.
 
 ## Start the server
 
@@ -54,14 +54,14 @@ cybervisor serve --mcp \
   --mcp-public-url https://workspace.example.com/mcp
 ```
 
-The same flags work with the Docker sandbox:
+The same flags work with the Linux filesystem sandbox:
 
 ```bash
 cybervisor sandbox --mcp \
   --mcp-public-url https://workspace.example.com/mcp
 ```
 
-For the local development image, `scripts/dev-sandbox.sh` accepts the public URL too:
+For the local host-checkout launcher, `scripts/dev-sandbox.sh` accepts the public URL too:
 
 ```bash
 scripts/dev-sandbox.sh --mcp-public-url https://workspace.example.com/mcp

@@ -125,20 +125,21 @@ Override on the command line: `cybervisor serve --host 0.0.0.0 --port 9000`.
 
 The optional OAuth-protected workspace MCP listener is controlled by `serve` and `sandbox` command-line flags rather than the `server` configuration block. Its fixed confidential OAuth client comes from `mcp.client_id` and `mcp.client_secret` in `~/.cybervisor/config.yaml`. Unlike other active global settings, these values never come from workspace-local `.cybervisor/config.yaml`, environment variables, or command-line arguments, which keeps the command-execution credentials out of project configuration and process arguments. Remote deployments also set the canonical HTTPS resource and issuer origin with `--mcp-public-url`. See [OAuth-Protected Workspace MCP Server](/mcp-server.html) for OAuth discovery, automatic approval, proxy routing, and ChatGPT and Gemini Spark setup.
 
-### Docker Sandbox Serve (`cybervisor sandbox`)
+### Linux Filesystem Sandbox (`cybervisor sandbox`)
 
-Launch the daemon in an isolated Docker container with the current working directory mounted. See [Docker Sandbox Serve](testing.md#docker-sandbox-serve) for full documentation.
+Launch the daemon with a private Linux mount namespace and an OverlayFS copy-on-write root. The current workspace (must be an existing directory) persists at the same absolute path and explicit `--mount` carve-outs persist; other writes are discarded at teardown, including harness caches and token refreshes under `$HOME` unless carved out. The daemon runs as the invoking UID/GID with supplementary groups and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` fidelity, the writable layer is bounded with an explicit out-of-space diagnostic, separate host filesystems remain visible via nested COW or read-only exposure, sandbox mounts never appear in the host mount namespace, and the host network is reused unchanged. This is filesystem write protection, not a security boundary — it does not prevent reads, network access, `chroot` escape, kernel attacks, process/PID/IPC isolation, read confidentiality, resource quotas, or `sudo`/root usability — and it requires privileged mount setup via `sudo`. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the protection contract, lifecycle, setup steps, and caveats.
 
 ```bash
-cybervisor sandbox                        # Default: 127.0.0.1:8765, pulls latest image
+cybervisor sandbox                                  # Foreground, 127.0.0.1:8765
 cybervisor sandbox --host 0.0.0.0 --port 9000
-cybervisor sandbox --background           # Detached mode
-cybervisor sandbox --image myregistry/cybervisor:dev  # Use a custom image
-cybervisor sandbox --no-pull              # Skip auto-pull, use cached image
-cybervisor sandbox --mount /data:/data:ro # Mount extra host paths
-cybervisor sandbox --group-add docker     # Add supplementary Docker group
-cybervisor sandbox --docker               # Docker-in-Docker (socket mount + group)
+cybervisor sandbox --background
+cybervisor sandbox --stop                          # Stop this workspace's background service
+cybervisor sandbox --mount ~/.codex                 # Same-path rw carve-out
+cybervisor sandbox --mount /data:/reference:ro      # Read-only carve-out
+cybervisor sandbox --docker                         # Opt-in host socket; can bypass write protection
 ```
+
+The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `~/.cybervisor/services/sandbox/<instance>/` tracking the sandbox process, not a container ID.
 
 ### Workspace-Local Config Override
 
@@ -431,6 +432,17 @@ stages:
 - **Self-Referencing Routes:** Self-referencing routes (where `next_stage` equals the stage's own `name`) SHOULD use `max_iterations` with `max_iterations_next_stage` to prevent unbounded loops.
 - **Required Tasks:** Optional `contract.required_tasks` lists fixed work items that must appear in the artifact's `Completed Tasks` YAML list before any route passes. See [Pipeline Authoring Guide](pipeline-authoring.md#required_tasks) for configuration and behavior.
 
+**Contract route fields:**
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `next_stage` | `str` or `null` | `null` | Target stage; omission makes the route terminal. |
+| `description` | `str` or `null` | `null` | Route meaning rendered in contract guidance. |
+| `injections` | `list[str]` | `[]` | Defined artifact fields promoted to the target stage. |
+| `ignore_max_iterations` | `bool` | `false` | Preserve this contract route instead of replacing it with `max_iterations_next_stage` when the limit is reached. |
+
+`ignore_max_iterations` must be an unquoted YAML boolean; strings and integers are rejected. A route cannot set it to `true` while its `next_stage` points directly back to the containing stage because that would bypass the maximum iteration limit indefinitely. It may be used on routes to another stage and terminal routes. The field is accepted but inert when the containing stage has no `max_iterations`, and it affects only route replacement rather than iteration counting or resets.
+
 ### Stage Field: `backup_artifacts`
 
 Declare `backup_artifacts: [list, of, paths]` on any stage to automatically copy artifact files to `.cybervisor/backups/<stage_name>/<timestamp>/` after the stage completes successfully (passes post-run evaluation and valid artifact validation). Backups are best-effort — missing source files are skipped with a warning and do not abort the pipeline.
@@ -479,7 +491,7 @@ See the full reference in [Pipeline Authoring Guide](pipeline-authoring.md#clean
 
 ### Stage Fields: `max_iterations` and `max_iterations_next_stage`
 
-Set `max_iterations` on a stage to cap how many times it may be visited (including contract route-backs). The counter increments on fresh visits only (not on retries), never resets on success, and triggers forced routing when reached. After a successful, contract-valid completion at the configured count, the pipeline forces a route to `max_iterations_next_stage` instead of following normal contract routing. The limit route suppresses contract routing, top-level `next_stage`, outgoing injections, and `reset_iterations` for that completion. Default is `0` (disabled). Stages with `max_iterations > 0` log the current iteration count at stage start (e.g., `iteration 1/5`) in both stderr output and JSON logs, and include `iteration_count` and `max_iterations` in stage-start events. Omitting `max_iterations_next_stage` is accepted without a warning and means sequential advance.
+Set `max_iterations` on a stage to cap how many times it may be visited (including contract route-backs). The counter increments on fresh visits only (not on retries), never resets on success, and triggers forced routing when reached. After a successful, contract-valid completion at the configured count, the pipeline forces a route to `max_iterations_next_stage` instead of following normal contract routing unless the selected contract route sets `ignore_max_iterations: true`. The ordinary limit route suppresses contract routing, top-level `next_stage`, outgoing injections, and `reset_iterations` for that completion; an ignoring route instead follows the normal successful-completion path with its injections and resets intact. Default is `0` (disabled). Stages with `max_iterations > 0` log the current iteration count at stage start (e.g., `iteration 1/5`) in both stderr output and JSON logs, and include `iteration_count` and `max_iterations` in stage-start events. Omitting `max_iterations_next_stage` is accepted without a warning and means sequential advance for non-ignoring routes. The route option never resets or decrements the visit counter and is inert when `max_iterations` is disabled.
 
 **Example:**
 ```yaml

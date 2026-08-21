@@ -6,7 +6,7 @@ title: Codex Harness Guide
 
 > **Audience: Users** - Operators configuring or troubleshooting the Codex harness adapter.
 
-The Codex adapter uses the official `openai-codex` Python SDK and explicitly directs it to a standalone `codex` executable. Each published Cybervisor container build resolves and installs npm's current `latest` Codex CLI release independently from the Python SDK version and excludes `openai-codex-cli-bin` from the Python environment.
+The Codex adapter uses the official `openai-codex` Python SDK and explicitly directs it to a standalone `codex` executable that must be on `PATH`. The Linux filesystem sandbox reuses the host Codex CLI installation through its copy-on-write view, so sandboxed and non-sandboxed runs never drift apart.
 
 Cybervisor passes any normalized explicit effort to each SDK turn and sends nothing when effort is omitted. The installed SDK and selected model decide which values are valid. An explicit SDK rejection ends the stage on its first attempt with the SDK diagnosis rather than silently using the Codex default or repeating an unrepairable retry.
 

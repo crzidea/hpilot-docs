@@ -4,9 +4,9 @@ title: Testing and Sandbox Guide
 
 # Testing and Sandbox Guide
 
-> **Audience: Users** — Pipeline operators running test pipelines or executing inside a Docker sandbox.
+> **Audience: Users** — Pipeline operators running test pipelines or using Linux filesystem write protection.
 
-This guide covers how to run demo pipelines, configure the built-in mock agent for configuration testing, and execute the supervisor within an isolated Docker sandbox.
+This guide covers how to run demo pipelines, configure the built-in mock agent for configuration testing, and execute the supervisor with a disposable Linux copy-on-write filesystem view.
 
 ---
 
@@ -39,133 +39,121 @@ When `harness: mock` is set in the active global config, the pipeline uses the b
 
 ---
 
-## Docker Sandbox Serve (`cybervisor sandbox`)
+## Linux Filesystem Sandbox (`cybervisor sandbox`)
 
-`cybervisor sandbox` launches the cybervisor daemon inside an isolated Docker container with the current working directory and user home directory mounted. This is useful for CI/CD pipelines, restricted workstations, or environments where direct tool installation is impractical.
+`cybervisor sandbox` starts the daemon inside a private Linux mount namespace with an OverlayFS copy-on-write view of the host filesystem. The current workspace and explicit persistent bind carve-outs stay writable on the host at the same absolute paths; other ordinary writes go to a bounded temporary layer that is discarded at teardown.
+
+This feature is filesystem write protection, not a security boundary. The sandbox reuses the host kernel, processes, network, binaries, libraries, and user configuration. It does not prevent reads, network access, `chroot` escape by privileged code, kernel attacks, process/PID/IPC isolation, read confidentiality, resource quotas, `sudo`/root usability inside the sandbox, or an explicitly exposed Docker daemon from changing the host. Do not use it to contain untrusted or privileged workloads.
+
+### Requirements and caveats
+
+- Linux with kernel OverlayFS support. On other platforms `cybervisor sandbox` exits non-zero with an unsupported-platform message and never falls back to Docker; there is no `--backend` flag or container runtime.
+- `sudo` or an equivalent root invocation for mount namespace, OverlayFS, and `chroot` setup. Foreground startup may prompt; background startup requires cached passwordless credentials and never prompts invisibly — run `sudo -v` first if background startup reports missing authorization.
+- Enough space under `/tmp/cybervisor-sandbox-<uid>/` for the writable layer. Cybervisor prefers a bounded tmpfs and falls back to disk-backed scratch when tmpfs cannot serve as an OverlayFS upper layer. The layer is bounded and its exhaustion produces an explicit writable-layer-full diagnostic rather than opaque agent failures.
+- Host filesystem topology is probed via `/proc/self/mountinfo`. Separate host filesystems such as a dedicated `/home`, btrfs subvolumes, or snap mounts remain visible: writable local filesystems get a nested COW overlay with the same discard contract, while read-only or overlay-unsupported sources such as squashfs snaps or network mounts are exposed read-only with a warning rather than appearing empty.
+- The same host executables and shared libraries must remain usable after `chroot`. This is normally true because the sandbox root is a COW view of `/`, but executables that depend on paths injected only into another process namespace may not work.
+
+### Protection and persistence contract
+
+| Path or capability | Behavior |
+|---|---|
+| Invocation CWD | Persistent read-write bind at the identical absolute path; `pwd` and absolute workspace paths remain valid inside the sandbox |
+| `--mount ...:rw` | Persistent read-write bind carve-out |
+| `--mount ...:ro` | Persistent read-only bind carve-out |
+| Other writable host paths | Writes land in the disposable COW upper layer and are discarded at teardown |
+| Root-owned system paths | Normal Unix permissions deny writes after the invoking identity is restored |
+| Host reads, binaries, `$HOME` config | Allowed unchanged through the COW view |
+| Network | Host network behavior, including outbound and localhost access; no network namespace |
+| `/proc`, `/dev`, `/sys` | Fresh `proc`, recursive `/dev` bind, read-only `/sys` bind |
+| `/run` | Fresh tmpfs with only `/run/user/<uid>`, resolver configuration needed by `/etc/resolv.conf`, and an optional Docker socket exposed; unrelated host `/run` service sockets stay hidden |
+| Host mount table | No sandbox mounts appear in the host mount namespace; all mounts are removed at teardown even after abnormal exit |
+| Writable layer | Bounded tmpfs (with disk-backed fallback) for the COW upper layer; exhaustion reports an explicit writable-layer-full diagnostic |
+
+The daemon runs with the invoking UID, GID, and supplementary groups; `id` inside the sandbox reports the host identity and created workspace files keep normal host ownership. `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`, harness credentials, provider variables, and the captured CWD retain host-user semantics, so workspace artifacts have normal ownership rather than root ownership.
+
+```mermaid
+flowchart TD
+    A[cybervisor sandbox] --> B[Validate workspace, MCP, ports, Linux, OverlayFS, scratch, sudo]
+    B -->|failure| C[Exit without daemon or host mounts]
+    B --> D[Build topology-aware mount plan]
+    D --> E[Privileged helper reads launch spec from stdin]
+    E --> F[Unshare private mount namespace and make mounts private]
+    F --> G[Mount COW root, nested host filesystems, proc dev sys run]
+    G --> H[Bind workspace and explicit carve-outs last]
+    H --> I[Fork, chroot, restore UID GID groups and environment]
+    I --> J[Exec cybervisor serve]
+    J --> K[Ctrl-C or cybervisor sandbox --stop]
+    K --> L[Forward signal, unmount, delete scratch]
+    L --> M[Workspace and rw carve-outs remain; COW writes disappear]
+```
 
 ### Usage
 
 ```bash
-# Basic sandbox serve (defaults to 127.0.0.1:8765)
+# Foreground daemon on 127.0.0.1:8765
 cybervisor sandbox
 
-# First set mcp.client_id and mcp.client_secret in ~/.cybervisor/config.yaml
-# See mcp-server.md for OAuth and security guidance
-cybervisor sandbox --mcp --mcp-port 8766
-
-# Custom host/port
+# Custom daemon address
 cybervisor sandbox --host 0.0.0.0 --port 9000
 
-# Run container in background
+# Background service and workspace-local stop path
 cybervisor sandbox --background --port 9000
+cybervisor sandbox --stop
 
-# Use a custom image
-cybervisor sandbox --image myregistry/cybervisor:dev
+# Persistent read-write and read-only carve-outs
+cybervisor sandbox --mount ~/.codex
+cybervisor sandbox --mount /data/project:/data/project:rw
+cybervisor sandbox --mount /data/reference:/reference:ro
 
-# Custom container name
-cybervisor sandbox --name my-sandbox
+# Optional authenticated MCP listener
+cybervisor sandbox --mcp --mcp-port 8766
 
-# Skip auto-pull, use cached image
-cybervisor sandbox --no-pull
-
-# Mount additional host paths into the sandbox
-cybervisor sandbox --mount /data/project
-cybervisor sandbox --mount /data/project:/mnt/project:ro
-cybervisor sandbox --mount /data:/data:ro --mount /tmp/cache:/cache
-
-# Add supplementary groups (e.g., Docker socket group)
-cybervisor sandbox --group-add docker
-cybervisor sandbox --group-add 123 --group-add users
+# Opt in to the host Docker socket
+cybervisor sandbox --docker
 ```
 
 ### Options
 
 | Flag | Default | Purpose |
-|------|---------|---------|
-| `--host` | `127.0.0.1` | Host address to bind on the host machine |
-| `--port` | `8765` | Host port to expose |
-| `--background` | `false` | Run container in background (detached) |
-| `--image` | `ghcr.io/crzidea/cybervisor:latest` | Docker image to use (pulled automatically on each run unless `--no-pull` is passed) |
-| `--no-pull` | `false` | Skip automatic image pull; use local image as-is |
-| `--name` | `cvsb-<hash>` | Container name (auto-generated from cwd hash if omitted) |
-| `--mount MOUNT_SPEC` | None | Extra Docker volume mount; repeatable. Supports `HOST`, `HOST:CONTAINER`, and `HOST:CONTAINER:ro|rw` |
-| `--group-add GROUP` | None | Docker supplementary group to add inside the container; repeatable. Group names or numeric IDs are passed verbatim to Docker |
-| `--docker` | `false` | Mount the host Docker socket and add its supplementary group (Docker-in-Docker shorthand) |
-| `--mcp` | `false` | Enable the OAuth-protected Streamable HTTP MCP listener; requires non-empty home-config `mcp.client_id` and `mcp.client_secret` values |
-| `--mcp-host HOST` | Effective daemon `--host` | MCP listener bind address |
-| `--mcp-port PORT` | `8766` | MCP listener port; keep it distinct from the WebSocket daemon port |
-| `--mcp-allowed-origin ORIGIN` | Built-in local origins | Add a browser Origin to the MCP allowlist; repeat the option for multiple origins |
-| `--mcp-public-url URL` | Derived loopback MCP URL | Set the canonical externally reachable HTTPS URL ending in `/mcp` for OAuth discovery and token audience validation; required when MCP binds to a non-loopback host |
+|---|---|---|
+| `--host` | `127.0.0.1` | Daemon bind address |
+| `--port` | `8765` | Daemon bind port |
+| `--background` | `false` | Start a detached filesystem-sandbox service |
+| `--stop` | `false` | Stop the background service associated with the current workspace |
+| `--mount MOUNT_SPEC` | None | Repeatable persistent bind carve-out using `HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` (bare `HOST` and `HOST:SANDBOX` default to `rw`; each host path must already exist) |
+| `--docker` | `false` | Expose only the resolved host Docker Unix socket and set `DOCKER_HOST` (without `--docker`, no socket is exposed) |
+| `--mcp` and `--mcp-*` | Disabled | Use the same authenticated MCP listener options as `cybervisor serve` |
 
-MCP options are rejected unless `--mcp` is present. The sandbox forwards the MCP listener settings into its in-container `cybervisor serve` process. The fixed OAuth client credentials remain in the home config made available through the existing home-directory mount; they are not placed in Docker arguments or forwarded environment variables. For OAuth discovery, automatic approval, and ChatGPT and Gemini Spark setup, see [OAuth-Protected Workspace MCP Server](/mcp-server.html).
+The removed `--image`, `--no-pull`, `--name`, and `--group-add` flags are rejected. The filesystem sandbox uses the installed host checkout and preserves the invoking user's real supplementary groups automatically.
 
-### Image Pull Behavior
+### Persistent harness state
 
-By default, `cybervisor sandbox` pulls the image from the registry before starting the container. This ensures the running container matches the latest published version. Docker's layer progress streams live to the terminal, and there is no artificial timeout.
+Writes to harness session databases, refreshed tokens, and caches under the home directory are disposable unless explicitly carved out. Preserve only the state a workflow needs, for example `cybervisor sandbox --mount ~/.codex` or `cybervisor sandbox --mount ~/.claude`. A read-write carve-out deliberately allows those paths to change on the host.
 
-- **Pull succeeds**: Container starts with the freshly pulled image.
-- **Pull fails but a local image exists**: A warning is logged and the container starts with the local image. This covers intermittent network errors and registry outages.
-- **Pull fails and no local image exists**: The command exits with an error. Download the image manually (`docker pull <image>`) and retry, or check your network and registry access.
-- **`--no-pull` with no local image**: The command exits with an error indicating the image was not found locally and `--no-pull` was specified. Run without `--no-pull` to download the image first.
+OAuth client credentials for `--mcp` remain in the host home configuration and travel through the filesystem view, not process arguments. See [OAuth-Protected Workspace MCP Server](/mcp-server.html) for listener security and client setup.
 
-Pass `--no-pull` to skip the automatic pull and use the cached local image. This is useful in CI jobs that pin a specific image digest, air-gapped environments without registry access, or when iterating locally and network latency is a concern.
+### Optional host Docker socket
 
-### Version Output
-When `cybervisor sandbox` starts, it logs two labeled version lines:
-```
-INFO | cybervisor CLI 0.18.1
-INFO | cybervisor daemon 0.18.1
-```
-The **CLI** line shows the host's installed version. If a newer release is available on PyPI, it appends the latest version: `(latest: 0.18.2)`. The **daemon** line shows the version running inside the container. Both lines should display the same version number. If they differ, the container image may be outdated — pull the latest image with `cybervisor sandbox` (without `--no-pull`) or run `docker pull ghcr.io/crzidea/cybervisor:latest`.
+`--docker` honors a `unix://` `DOCKER_HOST` override or resolves the default `/var/run/docker.sock` to its real path, commonly `/run/docker.sock`. Startup rejects a missing path, a non-socket path, a non-Unix `DOCKER_HOST`, or a socket the invoking identity cannot access. Only the socket and its minimal parent path are exposed; unrelated host `/run` sockets remain hidden. Without `--docker`, the sandbox exposes no Docker socket and `docker ps` inside the sandbox fails.
 
-### Network Architecture
-The container uses `--network=host`, sharing the host's network stack directly. The `--host` and `--port` flags are passed through to `cybervisor serve` inside the container, so the daemon binds to the specified address and port without Docker port mapping. This means the container can reach all external services the host can (package registries, API endpoints, git remotes).
+> **Warning:** Access to the host Docker daemon can bypass all filesystem write protection by launching containers with arbitrary host binds. Use `--docker` only when the task is trusted to control the host daemon.
 
-### Volume Mounts
-Host directories are mounted to the same absolute path inside the container, so tools like Claude, Codex, Cursor, and OpenCode find their config at the expected `~/.claude/`, `~/.codex/`, `~/.cursor/`, `~/.opencode/`, etc.
+### Lifecycle and diagnostics
 
-| Host Path | Container Path | Condition |
-|-----------|---------------|-----------|
-| Current working directory | Same as host path | Always |
-| `~/` (home directory) | Same as host path | Always |
-| `/etc/passwd` | `/etc/passwd` | Read-only, for UID/GID name resolution |
-| `/etc/group` | `/etc/group` | Read-only, for UID/GID name resolution |
+Foreground mode streams output and forwards SIGINT and SIGTERM, returning `130` after an interruption. Background mode stores `metadata.json`, `pid`, `stdout.log`, and `stderr.log` under `~/.cybervisor/services/sandbox/<instance>/`; stop it from the same workspace with `cybervisor sandbox --stop`. Startup logs a filesystem-sandbox banner naming the workspace, the persistent paths, and the write-protection scope, sweeps stale runtime markers, and private-namespace death removes mounts even after an abnormal payload exit and leaves no host-visible sandbox mounts.
 
-The home directory mount covers `~/.cybervisor`, `~/.claude.json`, and agent credential directories.
+Capability and mount errors use filesystem-sandbox wording and name the failed step such as privileged setup, COW mount, workspace mount, runtime path setup, identity drop, Docker socket, port, daemon startup, or teardown. Port and MCP configuration checks run before privileged setup, and an invalid `--mount` spec (including a missing host path or non-absolute sandbox path) fails before any daemon starts without Docker volume wording. Sandbox mounts never appear in the host mount namespace.
 
-Use `--mount` to add more host paths. If only `HOST` is provided, cybervisor mounts it at the same absolute path inside the container. If the mode is omitted, Docker uses a read-write mount. The host path must already exist; cybervisor validates this before running the container so Docker does not silently create a missing directory.
+### Setup steps
 
-### Supplementary Groups (`--group-add`)
+1. `cd` to the project directory that should persist — this becomes the persistent workspace and must be an existing directory whose absolute path is preserved inside the sandbox.
+2. Confirm `sudo -v` works and that OverlayFS is available (`grep overlay /proc/filesystems`).
+3. Run `cybervisor sandbox` or `cybervisor sandbox --background` with any `--mount` carve-outs (each host path must already exist and be absolute after `~` expansion; an invalid spec fails before any privileged setup) and, only if needed, `--docker`.
+4. Submit tasks as usual; when finished use Ctrl-C or `cybervisor sandbox --stop` from the same workspace directory to discard the COW layer.
 
-Use `--group-add` one or more times to add supplementary Linux groups inside the sandbox container. Each value is passed verbatim to Docker's `--group-add` flag.
+### Troubleshooting quick reference
 
-**Docker socket use case.** A common scenario is mounting the host Docker socket and granting the container process membership in the socket's group:
-
-```bash
-# One-line shorthand (socket mount + socket group)
-cybervisor sandbox --docker
-
-# Equivalent manual recipe
-DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-cybervisor sandbox --mount /var/run/docker.sock:/var/run/docker.sock --group-add "$DOCKER_GID"
-```
-
-`--docker` composes with explicit `--mount` and `--group-add` values. It adds the socket mount and group alongside anything you pass manually.
-
-When `DOCKER_HOST` uses a `unix://` path, `--docker` also forwards that setting into the container. For non-Unix values such as `tcp://`, it uses the default `/var/run/docker.sock` path instead.
-
-> **Security note:** Passing the Docker socket group expands host-level trust. Processes inside the container can control the host Docker daemon, which effectively grants root-equivalent access on the host. Only use this where you accept that trust boundary expansion.
-
-**Prefer numeric group IDs.** Use numeric IDs rather than group names whenever the group may not exist inside the container image. A group name like `docker` is only resolved if it exists in the container's `/etc/group`. Numeric IDs work regardless of the image's group database.
-
-### Environment Variables
-- `HOST_HOME` is set inside the container to the host user's home directory.
-- `HOME` is set to the same path as the host home directory inside the container.
-- `PYTHONNOUSERSITE=1` is set inside the container to prevent the host's `site.USER_SITE` directory from shadowing the container's own package metadata.
-- `IS_SANDBOX=1` is declared in the container image. This enables Claude stages to use `bypassPermissions` while the container runs as root. Host installations do not receive this declaration — it is scoped to the container trust boundary only.
-- API key environment variables (`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `CYBERVISOR_LLM_*`) are forwarded if set on the host.
-- A Unix-socket `DOCKER_HOST` is forwarded when `--docker` is set.
-
-### Lifecycle
-- **Foreground mode** (default): Container runs attached to the terminal. `--rm` is passed so the container is auto-removed on exit. Pressing Ctrl+C sends SIGTERM to the container for graceful shutdown.
-- **Background mode** (`--background`): Container starts detached. The container ID is printed. Use `docker stop <name>` to stop.
+- Unsupported platform, missing OverlayFS, no `sudo`, occupied port, invalid `--mount` spec (including a missing host path), or invalid MCP config produce a clear preflight error before any privileged setup and no daemon starts.
+- Background startup with uncached credentials reports actionable guidance instead of hanging — run `sudo -v` interactively first.
+- A writable-layer-full condition reports an explicit out-of-space diagnostic; free space under `/tmp`, reduce heavy cache writes, or add a focused `--mount` carve-out for a cache directory.
+- Without `--docker`, no Docker socket is exposed inside the sandbox; without a valid `--mount` carve-out, writes outside the workspace are discarded at teardown.

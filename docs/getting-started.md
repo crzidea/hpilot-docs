@@ -130,7 +130,7 @@ Environment variables and Cursor CLI login state are not used. Run `cybervisor d
 
 ### The `claude` Harness
 
-The `claude` harness uses the included `claude-agent-sdk` Python SDK and an explicitly selected standalone `claude` executable. Install Claude Code so `claude --version` succeeds; the Cybervisor container already provides it. Authentication requires a supported provider credential such as `ANTHROPIC_API_KEY`. Run `cybervisor doctor` to verify both the SDK and CLI are ready. See the [Claude Code Harness Guide](/agents/claude.html) for full setup details.
+The `claude` harness uses the included `claude-agent-sdk` Python SDK and an explicitly selected standalone `claude` executable. Install Claude Code so `claude --version` succeeds. Authentication requires a supported provider credential such as `ANTHROPIC_API_KEY`. Run `cybervisor doctor` to verify both the SDK and CLI are ready. See the [Claude Code Harness Guide](/agents/claude.html) for full setup details.
 
 ### The `antigravity` Harness
 

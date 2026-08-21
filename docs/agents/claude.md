@@ -16,7 +16,7 @@ An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort
 
 ### Prerequisites
 - The `claude-agent-sdk` Python package (`>=0.2.87`) is included as a standard Cybervisor dependency. The minimum version provides the `ThinkingConfigAdaptive` and `ThinkingDisplay` options needed for summarized thinking.
-- A standalone Claude Code CLI must be on `PATH`; verify it with `claude --version`. Each published Cybervisor container build resolves and installs npm's current `latest` CLI release separately and removes the SDK-bundled executable from its Python environment.
+- A standalone Claude Code CLI must be on `PATH`; verify it with `claude --version`. The Linux filesystem sandbox reuses the host installation through its copy-on-write view, so sandboxed and non-sandboxed runs always use the same CLI version.
 - Authentication is handled by Claude Code through the SDK. Cybervisor passes SDK `setting_sources` for user, project, and local settings, so Claude Code loads `~/.claude/settings.json`, project `.claude/settings.json`, `.claude/settings.local.json`, normal environment variables, and existing Claude Code login credentials.
 - `cybervisor doctor` verifies that the SDK is importable and the standalone CLI is on `PATH`; Claude authentication failures are surfaced by the SDK when a Claude stage starts.
 
@@ -24,7 +24,7 @@ An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort
 - The Claude adapter uses the SDK's `bypassPermissions` permission mode for fully autonomous operation.
 - Disallowed tools (including `EnterPlanMode`, `ExitPlanMode`, and `AskUserQuestion`) are passed through SDK options to prevent interactive prompts that would block automation.
 - Claude stages request adaptive thinking with summarized display by default so supported models can emit SDK-provided thinking summaries. Visible assistant text still renders as `reply:` events; only true thinking blocks render as `thinking:`.
-- Inside the Cybervisor container, Claude runs as root with `IS_SANDBOX=1` declared in the image, which permits `bypassPermissions`. Host installations do not set this variable — Claude may refuse autonomous permissions when run as host root without the sandbox declaration.
+- Cybervisor never declares `IS_SANDBOX`, and the Linux filesystem sandbox runs the daemon as the invoking non-root user, so `bypassPermissions` behaves there exactly as it does on the host. Claude Code may still refuse autonomous permissions when Cybervisor itself is run as host `root`.
 
 ### Settings and evaluation
 

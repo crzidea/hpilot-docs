@@ -39,28 +39,22 @@ After `run_accepted`, Cybervisor makes three bounded cursor-based resume attempt
 
 You submitted a new task from a directory that already has a running daemon task. Submit from a different directory, or cancel the existing task first.
 
-### Sandbox CLI and daemon versions differ
+### Filesystem sandbox does not start
 
-When `cybervisor sandbox` starts, it logs two version lines:
+Run `cybervisor sandbox --help` first to confirm the Linux filesystem-sandbox surface. Startup checks the daemon and MCP ports before privileged setup, then validates Linux, OverlayFS, writable scratch space, `sudo`, mount carve-outs, and an optional Docker socket. Failures use filesystem-sandbox wording and name the failed step; follow the named failure rather than installing Docker as a fallback — there is no container fallback or `--backend` flag.
 
-```
-INFO | cybervisor CLI 0.18.1
-INFO | cybervisor daemon 0.18.0
-```
+Common remediations:
 
-If these versions differ, the container image is outdated. Pull the latest image:
+- **Unsupported platform or missing OverlayFS:** `cybervisor sandbox` is Linux-only. On other platforms it exits with an unsupported-platform message. On Linux, enable the kernel `overlay` filesystem.
+- **Privileged setup unavailable:** Run `sudo -v` interactively. Background startup must be able to execute privileged setup without an invisible password prompt; foreground startup may prompt once.
+- **Writable layer full:** The COW layer is bounded. Free space under `/tmp`, reduce COW-heavy work such as large package caches, or add a focused read-write `--mount` carve-out for a cache that may persist. Exhaustion reports an explicit writable-layer-full error.
+- **Background service is stale:** From the same workspace run `cybervisor sandbox --stop`, then start again. Runtime metadata and logs are under `~/.cybervisor/services/sandbox/<instance>/`.
+- **Invalid `--mount` spec:** Each host path must already exist and be absolute after `~` expansion; bare `HOST` and `HOST:SANDBOX` default to `rw`. An invalid spec fails before any privileged setup and never uses Docker volume wording. Without `--docker`, no Docker socket is exposed.
+- **Harness state disappears after teardown:** Add a narrow same-path carve-out such as `--mount ~/.codex` or `--mount ~/.claude`; home writes, session databases, refreshed tokens, and caches are disposable by default.
+- **Docker socket error:** `--docker` honors `unix://` `DOCKER_HOST` or the default socket path, but accepts only an accessible Unix socket and rejects a missing path, a non-socket file, or permission denial with distinct errors. It is opt-in and grants a path around filesystem write protection.
+- **Write protection is not a security boundary:** The sandbox reuses the host kernel and network and does not prevent reads, network access, `chroot` escape by privileged code, kernel attacks, process/PID/IPC isolation, read confidentiality, resource quotas, or `sudo`/root usability inside the sandbox; do not use it for untrusted workloads. Unrelated host `/run` sockets stay hidden, and host mount tables show no sandbox mounts.
 
-```bash
-cybervisor sandbox          # pulls automatically by default
-# or
-docker pull ghcr.io/crzidea/cybervisor:latest
-```
-
-If the CLI shows a newer version available (`cybervisor CLI 0.18.1 (latest: 0.18.2)`), upgrade the host CLI:
-
-```bash
-uv tool upgrade cybervisor
-```
+The sandbox daemon uses the same installed Cybervisor package as the host, so there is no container-image version to pull or compare.
 
 ---
 

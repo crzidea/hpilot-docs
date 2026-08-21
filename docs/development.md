@@ -50,7 +50,7 @@ Release helper:
 ./scripts/publish.sh patch  # or minor, major
 ```
 
-The script requires a clean git working tree, bumps the package version, refreshes `uv.lock`, creates a release commit and annotated git tag like `v0.7.1`, and pushes the commit and tag. The tag triggers the repository's release workflow, which publishes the Python package and builds the multi-platform GHCR image directly from this repository's `Dockerfile`.
+The script requires a clean git working tree, bumps the package version, refreshes `uv.lock`, creates a release commit and annotated git tag like `v0.7.1`, and pushes the commit and tag. The tag triggers the repository's release workflow, which runs CI and publishes the Python package.
 
 ## Test Coverage
 
@@ -91,6 +91,7 @@ src/cybervisor/        Core CLI package (split into focused subpackages)
   client/              Daemon WebSocket client (commands, connection, rendering, streaming)
   pipeline/            Pipeline execution (runner, _execution, _continuation, _session_metadata, _cleanup, _interrupt, _routing, artifacts, contract)
   server/              Daemon WebSocket server (daemon, _daemon_config, handlers, _task_exec, tasks, _cleanup, _path)
+   sandbox/             Linux filesystem sandbox (platform and OverlayFS probes, mount policy, privileged helper, identity, lifecycle)
   evaluation/          Context-driven contracts, verifier client, decisions, events, and reply evaluation
   adapters/            Harness adapter registry and tool-specific adapters (claude, codex, opencode, cursor, antigravity, mock)
     codex/             Codex SDK adapter (adapter, _handle, _sdk_wrapper, _app_helpers)

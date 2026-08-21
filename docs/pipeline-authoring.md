@@ -203,6 +203,10 @@ stages:
           description: Concrete edits the refine stage must make.
           example: |
             - Clarify which user roles can approve or reject.
+        Replanning Reason:
+          description: Why the current specification cannot be repaired by another focused review pass.
+          example: |
+            The requested workflow conflicts with the approved product scope and requires a new plan.
       routes:
         PLANNING_READY:
           description: Specification is complete enough for planning.
@@ -211,6 +215,11 @@ stages:
         CHANGES_MADE:
           description: This review run edited the specification and another review pass is required.
           next_stage: Review Spec
+        REPLAN_REQUIRED:
+          description: The specification requires broader replanning instead of another review pass.
+          next_stage: Plan
+          injections: [Replanning Reason]
+          ignore_max_iterations: true
 ```
 
 ### Rendered Concept for the Agent
@@ -230,7 +239,45 @@ If `Status` is `CHANGES_MADE`, write:
 ```yaml
 Status: CHANGES_MADE
 ```
+
+If `Status` is `REPLAN_REQUIRED`, write:
+```yaml
+Status: REPLAN_REQUIRED
+Replanning Reason: |
+  The requested workflow conflicts with the approved product scope and requires a new plan.
+```
 ````
+
+### Contract route fields {#contract-route-fields}
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `next_stage` | `str` or `null` | No | Configured stage to enter after the route is selected. Omit it for a terminal route. |
+| `description` | `str` | No | Human-readable meaning used in generated contract guidance. |
+| `injections` | `list[str]` | No | Contract fields to promote into the selected target stage's latest routed context. Default `[]`. |
+| `ignore_max_iterations` | `bool` | No | When `true`, prevents `max_iterations_next_stage` from replacing this route on the limiting completion. Default `false`. |
+
+`ignore_max_iterations` accepts only a YAML boolean. Quoted strings and integers are rejected, as are unknown route keys. An ignoring route may target another stage or terminate, but it cannot route directly back to its containing stage because that would bypass the stage's maximum iteration limit indefinitely. The field is accepted but inert on a stage without `max_iterations`.
+
+Routing follows this precedence:
+
+1. Resolve the normal contract route from the artifact `Status`.
+2. Determine whether the stage has reached `max_iterations`.
+3. If the limit has not been reached, use the normal route.
+4. If the limit has been reached, honor the normal route when it sets `ignore_max_iterations: true`; otherwise replace it with `max_iterations_next_stage` or sequential advance when that field is absent.
+
+```mermaid
+flowchart TD
+    A[Resolve normal contract route] --> B{max_iterations reached?}
+    B -->|No| C[Use normal route]
+    B -->|Yes| D{Route ignores max iterations?}
+    D -->|Yes| C
+    D -->|No| E[Use max_iterations_next_stage or sequential advance]
+    C --> F[Continue or terminate normally]
+    E --> F
+```
+
+An ignoring route uses the complete normal-success path: injections are preserved, `reset_iterations` runs, and terminal and `end_after` handling remain unchanged. The field never resets, decrements, or disables iteration counters; a later visit continues from the accumulated count. Indirect cycles can therefore remain unbounded, so protect any target-stage route-back with its own iteration design. This orchestration-only field is not included in agent-facing contract guidance.
 
 ### `field_definitions` {#field_definitions}
 
@@ -441,7 +488,8 @@ stages:
 - `max_iterations` counts visits per stage (including contract route-backs). A single `iteration_counts` array tracks visits per stage: it increments on fresh visits only (when `retry_counts == 0`, not on retries) and never resets on success. This means retries within the same visit do not inflate the count, while route-backs correctly accumulate for enforcement.
 - Default is `0` (disabled / no cap), preserving backward compatibility.
 - The iteration count is incremented on fresh entry (before the agent subprocess starts), not on retries. The max-iterations check runs after the stage completes successfully and its contract is valid. When `iteration_count >= max_iterations`, the pipeline forces a route. This means `max_iterations: 3` allows exactly 3 full agent executions; the limit route fires after the 3rd successful completion.
-- When the limit route fires, the pipeline routes to `max_iterations_next_stage` instead of following the normal contract route or retry logic. The limit route suppresses the stage's normal contract route, including a terminal contract route, top-level `next_stage`, outgoing injections, and `reset_iterations` effects for that completion. Validated artifact fields remain available in stage-specific context, but fields selected only by the losing route are not promoted as latest routed context.
+- When the limit is reached, the pipeline routes to `max_iterations_next_stage` instead of following the normal contract route unless the selected contract route sets `ignore_max_iterations: true`. A non-ignoring limit route suppresses the stage's normal contract route, including a terminal contract route, top-level `next_stage`, outgoing injections, and `reset_iterations` effects for that completion. Validated artifact fields remain available in stage-specific context, but fields selected only by the losing route are not promoted as latest routed context.
+- An ignoring route at the limit behaves like the same route below the limit: its target or terminal decision and injections are preserved, and `reset_iterations` runs normally. The option affects only route replacement and never resets or decrements the accumulated iteration counter.
 - When `max_iterations` is exceeded, the pipeline logs the event with `decision_source: "max_iterations_exceeded"` and includes `iteration_count` (the completed count, not `count + 1`) in the log.
 - Failed attempts follow the existing retry policy. They neither force an early limit route nor receive another iteration count. The limit route fires only after a successful, contract-valid completion at the configured count.
 - When `max_iterations > 0`, the iteration count and max are logged at stage start: stderr shows `[{stage.name}] Running attempt {attempt} (iteration {count}/{max})`, JSON logs include `iteration_count` and `max_iterations` keys in the "Running" entry, and stage-start events include `iteration_count` and `max_iterations` fields. When `max_iterations == 0` (the default), no iteration info is added — the behavior is backward compatible.
@@ -468,11 +516,12 @@ stages:
 | `max_iterations_next_stage` | `str` or `null` | No | Stage to route to when `max_iterations` is exceeded. Must reference an existing stage name. |
 
 **Behavior:**
-- When `max_iterations > 0` and `max_iterations_next_stage` is absent, no warning is emitted. At runtime, the pipeline falls back to sequential advance (`current_index + 1`).
+- When `max_iterations > 0` and `max_iterations_next_stage` is absent, no warning is emitted. At runtime, the pipeline falls back to sequential advance (`current_index + 1`) unless the selected contract route sets `ignore_max_iterations: true`.
 - The existing `next_stage` field is NOT used as a fallback for iteration exhaustion. Iteration exhaustion is an escape hatch with an explicit destination or sequential advance.
 - If the resolved next stage exceeds the number of defined stages, the pipeline terminates successfully.
 - After resolving the forced-route target, the `end_stage_name` boundary is checked: if `end_stage_name` is set and the resolved next stage position is strictly greater than the end-stage boundary position, the pipeline terminates successfully.
 - When `max_iterations == 0`, `max_iterations_next_stage` is ignored even if provided.
+- A route-level `ignore_max_iterations: true` is the only exception to replacement by this field; the selected contract route remains authoritative for that completion.
 
 **Example:**
 ```yaml

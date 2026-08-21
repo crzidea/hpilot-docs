@@ -231,9 +231,13 @@ Client may send `ping` at any time. Server responds with `pong`.
   "stage_name": "Review Code",
   "next_stage": "Verify",
   "decision_source": "contract_route",
+  "ignore_max_iterations": true,
+  "iteration_limit_reached": true,
   "timestamp": "2026-04-02T12:00:05.000Z"
 }
 ```
+
+`ignore_max_iterations` and `iteration_limit_reached` are optional additive booleans emitted for routing decisions from stages with `max_iterations > 0`. The first reports the selected contract route's setting, and the second reports whether the limit had been reached for that completion. Their combination lets consumers distinguish an ordinary route from a route that remained authoritative at the limit. Both fields are omitted for stages without an iteration limit, so clients that ignore unknown fields remain compatible.
 
 ### `pipeline_abort` — Pipeline Aborted
 
