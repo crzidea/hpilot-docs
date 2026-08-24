@@ -196,7 +196,7 @@ No pipeline state or adapter session is created.
 This is expected behavior — the contract artifact had unexpected fields, a wrong status, or a missing required field. The pipeline returned a repair message instead of failing the stage. The agent should remove the unexpected fields or fix the status and retry.
 
 Common causes:
-- An extra field was included that is not in the route's `injections` list. Check the route's `injections` in `cybervisor.yaml`.
+- An extra top-level field was included that is not declared in the contract (`fields`, `field_definitions`, `required_tasks`, or the selected route's `injections`); any unexpected key, even with an empty or non-string value, triggers `CORRECTION REQUIRED`. Check the route's `injections` and the contract's `fields` in `cybervisor.yaml`.
 - The `Status` value does not match any route key (case-insensitive matching is applied, but `Status: APPROVED` vs `Status: approved` may still resolve differently depending on the route key casing).
 - A required injected field is missing or empty.
 - `Completed Tasks` is missing or incomplete when `contract.required_tasks` is configured. The repair message names the exact missing task strings — continue the work and list each one.
@@ -236,13 +236,14 @@ python3 scripts/.e2e_mock_llm_api.py --hook-mode allow &
 
 ### `cybervisor validate` fails with route errors
 
-Common issues:
+Common issues (each exits `2` with a message naming the stage and field):
 
 - A contract stage defines a top-level `next_stage` — contract stages must use `contract.routes` only.
-- An `injections` field is not declared in `contract.fields`.
+- An `injections` field is not declared in `contract.fields` or `contract.field_definitions`.
+- A contract contains an unknown field (only `fields`, `field_definitions`, `field_descriptions`, `required_tasks`, and `routes` are accepted); unknown keys are rejected at load time with a message listing the offending field(s).
 - A route key does not match any `Status` value guidance in the prompt template.
 
-Run with `--show-guidance` to preview the exact instructions generated for the agent:
+Run with `--show-guidance` to preview the exact instructions generated for the agent (exit code remains `2` on failure):
 
 ```bash
 cybervisor validate --show-guidance

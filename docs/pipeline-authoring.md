@@ -18,8 +18,9 @@ These constraints are non-negotiable and will block execution if violated:
 6.  **Tracked Documentation:** Copy durable usage and workflow guidance into tracked files under `docs/` and, when relevant, `README.md`. Do not leave guidance only in ignored directories.
 7.  **No Route Instructions in `prompt`:** Contract guidance is appended automatically after the rendered prompt and injection appendix. Do not author route instructions, artifact emit directives, or judgment directives in `prompt`. Behavioral constraints may refer to a status, such as prohibiting `APPROVED` after the stage edits files.
 8.  **Contract Artifact Status Key:** Contract artifacts must use capitalized `Status`. Lowercase `status` is rejected.
-9.  **Recoverable Artifact Errors:** Missing artifacts, unexpected fields, invalid statuses, and missing required fields return `CORRECTION REQUIRED` guidance so the agent can repair the artifact. Invalid YAML and non-mapping artifact content remain non-recoverable.
+9.  **Recoverable Artifact Errors:** Missing artifacts, unexpected fields (any extra top-level key beyond `Status`, declared contract fields, and `Completed Tasks`, regardless of value type or emptiness), invalid statuses, and missing required fields return `CORRECTION REQUIRED` guidance so the agent can repair the artifact. Invalid YAML and non-mapping artifact content remain non-recoverable.
 10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. Cybervisor uses stage names in generated artifact and log paths.
+11. **Contract Schema:** A stage `contract` accepts only `fields`, `field_definitions`, `field_descriptions`, `required_tasks`, and `routes`; unknown keys are rejected at load time with a message naming the offending field(s).
 
 ## Command stages
 

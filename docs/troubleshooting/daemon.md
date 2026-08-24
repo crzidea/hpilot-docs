@@ -48,13 +48,31 @@ Common remediations:
 - **Unsupported platform or missing OverlayFS:** `cybervisor sandbox` is Linux-only. On other platforms it exits with an unsupported-platform message. On Linux, enable the kernel `overlay` filesystem.
 - **Privileged setup unavailable:** Run `sudo -v` interactively. Background startup must be able to execute privileged setup without an invisible password prompt; foreground startup may prompt once.
 - **Writable layer full:** The COW layer is bounded. Free space under `/tmp`, reduce COW-heavy work such as large package caches, or add a focused read-write `--mount` carve-out for a cache that may persist. Exhaustion reports an explicit writable-layer-full error.
-- **Background service is stale:** From the same workspace run `cybervisor sandbox --stop`, then start again. Runtime metadata and logs are under `~/.cybervisor/services/sandbox/<instance>/`.
+- **Background service is stale:** From the same workspace run `cybervisor sandbox --stop`, then start again. Runtime metadata and logs are under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` on the host.
+- **One-shot exec or prune reports a live sandbox:** `cybervisor sandbox exec` creates a new one-shot namespace and does not attach to an existing daemon. Stop the workspace's live sandbox first. Prune also refuses live state without deleting anything; after stopping, run `cybervisor sandbox prune` to remove only disposable scratch and stale markers while retaining service and daemon diagnostics.
+- **Prune reports permission denied:** Inspect first with `cybervisor sandbox prune --dry-run`, cache credentials with `sudo -v`, and retry with `cybervisor sandbox prune --sudo`. Escalated pruning uses `sudo -n` and fails rather than prompting; it remains limited to validated canonical instance paths. Use `--logs` only when retained diagnostics should also be deleted.
+- **Prune refuses a mounted path:** Unmount the reported path before retrying. Cybervisor never crosses or removes a mount point during cleanup, even with `--sudo`.
+- **Exec command arguments are parsed unexpectedly:** Use `cybervisor sandbox exec -- <argv...>`. Cybervisor executes the argv vector directly and preserves the child exit status; use `sh -c '...'` explicitly for pipelines, redirects, or other shell syntax.
 - **Invalid `--mount` spec:** Each host path must already exist and be absolute after `~` expansion; bare `HOST` and `HOST:SANDBOX` default to `rw`. An invalid spec fails before any privileged setup and never uses Docker volume wording. Without `--docker`, no Docker socket is exposed.
-- **Harness state disappears after teardown:** Add a narrow same-path carve-out such as `--mount ~/.codex` or `--mount ~/.claude`; home writes, session databases, refreshed tokens, and caches are disposable by default.
+- **Harness state disappears after teardown:** Cybervisor automatically persists the native Codex, Claude, OpenCode, and Antigravity stores, while Cursor project transcripts persist with the workspace. If a harness uses a nonstandard store, set its supported environment override before launch or add a narrow same-path `--mount` carve-out.
 - **Docker socket error:** `--docker` honors `unix://` `DOCKER_HOST` or the default socket path, but accepts only an accessible Unix socket and rejects a missing path, a non-socket file, or permission denial with distinct errors. It is opt-in and grants a path around filesystem write protection.
-- **Write protection is not a security boundary:** The sandbox reuses the host kernel and network and does not prevent reads, network access, `chroot` escape by privileged code, kernel attacks, process/PID/IPC isolation, read confidentiality, resource quotas, or `sudo`/root usability inside the sandbox; do not use it for untrusted workloads. Unrelated host `/run` sockets stay hidden, and host mount tables show no sandbox mounts.
+- **Write protection is not a security boundary:** The sandbox uses private mount and PID namespaces with a PID-1 supervisor but reuses the host kernel and network; it does not prevent reads, network access, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. Do not use it for untrusted workloads. Unrelated host `/run` sockets stay hidden, host mount tables show no sandbox mounts, and daemons that must read sandbox-only configuration must be started or restarted with `cybervisor sandbox-service` rather than a host service manager.
 
 The sandbox daemon uses the same installed Cybervisor package as the host, so there is no container-image version to pull or compare.
+
+### `cybervisor sandbox-service` reports `Not running inside a Cybervisor sandbox`
+
+The control socket lives only in the sandbox's private `/run` at `/run/cybervisor/sandbox/supervisor.sock` and is reachable only from inside that sandbox's mount and PID namespace. Run the command from a shell, agent, or `cybervisor submit` task that is already inside the sandbox; running it from the host always produces this error and never contacts host `systemd`.
+
+### `Sandbox service 'NAME' is already running` or `has no known start command`
+
+- `start` fails if the named service is already in `starting` or `running` state; use `status` to inspect, then `stop` or `restart`.
+- `restart` without a stored definition and without `-- ARGV...` fails with `has no known start command`; supply a command or `start` the service first. Cybervisor never guesses a start command.
+- Service names must start with a letter or digit and may contain letters, digits, `.`, `_`, or `-` up to 64 characters; other names produce an invalid-name error.
+
+### `Sandbox service 'NAME' failed to start` or `did not stop`
+
+Inside the sandbox, `stdout:` and `stderr:` point under `/run/cybervisor/sandbox/service-logs/`; the corresponding host files are `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/service-logs/NAME.stdout.log` and `NAME.stderr.log`, and remain readable after teardown until temporary storage is cleaned. A startup failure surfaces the daemon's real stderr, including address-in-use on port conflicts on the shared host network. A stop failure indicates the graceful period expired and a forced termination was required; the error still names the service and its logs, and `status` confirms the final state. Alternate-user requests are rejected as unsupported and port conflicts are normal startup failures, not port remapping.
 
 ---
 

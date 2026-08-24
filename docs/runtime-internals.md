@@ -80,10 +80,10 @@ Git-ignored paths are intentionally outside protection. An uncovered or ignored 
 8. Passes each completed turn's reply and context to the adapter's `evaluate_reply()`. Shared evaluation validates the contract first, then obtains a structured verifier decision. Blocking decisions continue the current session when supported or enter the normal retry path.
 9. Re-validates contract artifacts after agent exit, then routes by contract status or explicit `next_stage` when configured.
 10. Subprocess transports terminate the agent process with bounded timeouts via `terminate_process()` (from `cybervisor.adapters._process`):
-    - Close stdin.
-    - Wait up to 5 seconds for a graceful exit.
-    - Send SIGTERM and wait up to 2 seconds.
-    - Send SIGKILL and wait up to 5 seconds.
+     - Close stdin.
+     - Wait up to 5 seconds for a graceful exit.
+     - Send SIGTERM to the dedicated process group on POSIX (when the PID is a group leader) or the process elsewhere and wait up to 2 seconds.
+     - Send SIGKILL to the dedicated process group on POSIX (when the PID is a group leader) or the process elsewhere and wait up to 5 seconds.
     - The OpenCode serve transport also uses `terminate_process()` for cleanup.
     - Antigravity sends SIGINT to its `agy` process group first, then uses `terminate_process()` for bounded escalation.
     - The Cursor adapter runs its synchronous SDK agent on a worker thread. Cancellation sets a stop event, requests SDK cancellation when available, and joins the worker with a bounded watchdog.

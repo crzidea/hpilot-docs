@@ -127,19 +127,36 @@ The optional OAuth-protected workspace MCP listener is controlled by `serve` and
 
 ### Linux Filesystem Sandbox (`cybervisor sandbox`)
 
-Launch the daemon with a private Linux mount namespace and an OverlayFS copy-on-write root. The current workspace (must be an existing directory) persists at the same absolute path and explicit `--mount` carve-outs persist; other writes are discarded at teardown, including harness caches and token refreshes under `$HOME` unless carved out. The daemon runs as the invoking UID/GID with supplementary groups and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` fidelity, the writable layer is bounded with an explicit out-of-space diagnostic, separate host filesystems remain visible via nested COW or read-only exposure, sandbox mounts never appear in the host mount namespace, and the host network is reused unchanged. This is filesystem write protection, not a security boundary — it does not prevent reads, network access, `chroot` escape, kernel attacks, process/PID/IPC isolation, read confidentiality, resource quotas, or `sudo`/root usability — and it requires privileged mount setup via `sudo`. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the protection contract, lifecycle, setup steps, and caveats.
+Launch the daemon with private Linux mount and PID namespaces, a PID-1 supervisor, and an OverlayFS copy-on-write root. The current workspace (must be an existing directory), narrow native harness-state stores, and explicit `--mount` carve-outs persist at the same absolute paths; other writes are discarded at teardown. The supervisor, daemon, agents, and sandbox-local services share the mount/PID namespace and fresh `/proc`; the sandbox creates no network namespace, so localhost, outbound connections, and port conflicts use the host network unchanged. The invoking UID/GID, supplementary groups, and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` remain intact. This is not a security boundary and does not prevent reads, host networking, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the full protection contract and lifecycle.
 
 ```bash
 cybervisor sandbox                                  # Foreground, 127.0.0.1:8765
 cybervisor sandbox --host 0.0.0.0 --port 9000
 cybervisor sandbox --background
 cybervisor sandbox --stop                          # Stop this workspace's background service
-cybervisor sandbox --mount ~/.codex                 # Same-path rw carve-out
 cybervisor sandbox --mount /data:/reference:ro      # Read-only carve-out
 cybervisor sandbox --docker                         # Opt-in host socket; can bypass write protection
+
+cybervisor sandbox-service start web --cwd /workspace --env APP_ENV=test -- python -m http.server 8080
+cybervisor sandbox-service status web
+cybervisor sandbox-service restart web --timeout 5
+cybervisor sandbox-service stop web
+cybervisor sandbox-service list
 ```
 
-The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `~/.cybervisor/services/sandbox/<instance>/` tracking the sandbox process, not a container ID.
+The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, PID namespace support, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` tracking the sandbox supervisor, not a container ID; the 12-character hash has no prefix and the host backing tree is hidden from the sandbox filesystem view.
+
+`cybervisor sandbox-service {start,stop,restart,status,list}` is available only inside a running sandbox and communicates with the unprivileged supervisor over its private Unix socket at `/run/cybervisor/sandbox/supervisor.sock` discovered via `CYBERVISOR_SANDBOX_INSTANCE` and `CYBERVISOR_SANDBOX_SUPERVISOR_SOCKET`; outside the sandbox it fails with `Not running inside a Cybervisor sandbox` and never contacts host `systemd`.
+
+Sandbox-local services run only inside the sandbox over its private Unix socket:
+
+- `cybervisor sandbox-service start NAME -- ARGV...` — register or update the definition (`--cwd`, repeatable `--env KEY=VALUE`) and start it; fails if already running or the name is invalid
+- `cybervisor sandbox-service stop NAME [--timeout SECONDS]` — graceful termination then forced kill after the finite non-negative grace period (default 10 seconds when omitted); definition is retained
+- `cybervisor sandbox-service restart NAME [--timeout SECONDS] [-- ARGV...]` — stop then start the retained or replacement definition using a finite non-negative grace period; fails with no known start command when neither exists
+- `cybervisor sandbox-service status NAME` — state, sandbox PID, last exit code or signal, timestamps, argv, working directory, and log paths
+- `cybervisor sandbox-service list` — all registered services with state and sandbox PID
+
+Service names must start with a letter or digit and may contain letters, digits, `.`, `_`, or `-` up to 64 characters. Alternate users are rejected, services run as the invoking user on the host network without port remapping, definitions live only for the current sandbox lifetime, and stdout, stderr, and lifecycle event logs remain under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/service-logs/` after teardown until temporary storage is cleaned; `status` includes sandbox-visible `/run/cybervisor/sandbox/service-logs/` locations so startup failures are diagnosable without host service-manager logs. Termination uses process-group signals so child processes are stopped together, and a newly started or restarted service reads the current OverlayFS view including edits held only in the disposable upper layer.
 
 ### Workspace-Local Config Override
 
@@ -279,7 +296,7 @@ Validates `~/.cybervisor/config.yaml` connectivity and credentials. It also chec
 - `Doctor: harness '<name>' blocked` — Harness preflight failed (for example, missing runtime, effort configured for an adapter without an effort channel, unsupported platform, or missing auth).
 
 ### `cybervisor validate` (Config Safety)
-Checks `cybervisor.yaml` for route safety and prompt synchronization.
+Checks `cybervisor.yaml` for route safety and prompt synchronization. It exits `0` on success and `2` on validation failure with an actionable message naming the offending stage and field, consistent with the pipeline configuration-error exit code; `--show-guidance` does not change the exit code.
 - Use `--show-guidance` to preview the exact contract instructions generated for the agent.
 
 ## Stage Configuration
