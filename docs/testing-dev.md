@@ -20,13 +20,13 @@ Key unit test files in `tests/unit/` include:
 - `test_adapter_registry.py` — Harness adapter registry
 - `test_completions.py` — Shell completion script generation and dynamic completer wiring
 - `test_daemon_lock.py` — Daemon lock file management and stale-lock recovery
-- `test_mcp_dispatcher.py` and `test_mcp_search.py` — bounded worker dispatch, cancellation semantics, incremental traversal, exclusions, and symlink safety
+- `test_mcp_dispatcher.py` — bounded worker dispatch, cancellation semantics, and atomic-write completion
 - `test_client_reconnect.py` and `test_daemon_replay_sequences.py` — cursor replay, repeated disconnects, exactly-once consumption, replay gaps, and handoff ordering
 
 Run focused reliability tests while implementing:
 
 ```bash
-uv run pytest tests/unit/test_mcp_dispatcher.py tests/unit/test_mcp_search.py tests/unit/test_client_reconnect.py tests/unit/test_daemon_replay_sequences.py
+uv run pytest tests/unit/test_mcp_dispatcher.py tests/unit/test_client_reconnect.py tests/unit/test_daemon_replay_sequences.py
 uv run pytest tests/integration/test_serve_mcp_reliability.py --run-integration
 ```
 

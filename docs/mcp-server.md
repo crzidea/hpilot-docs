@@ -184,10 +184,33 @@ The endpoint discovers and exposes the installed yieldshell provider's complete 
 The namespaced file tools are:
 
 - `file_read` reads bounded UTF-8 content and can select line or byte ranges.
-- `file_list` lists direct entries with names, relative paths, types, and sizes.
-- `file_search` searches file names and bounded file contents incrementally, stops traversal at the requested result bound, and skips `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `build`, and `dist` only when searching from the workspace root; requesting one of those directories directly remains supported.
 - `file_write` atomically creates or replaces a text file.
 - `file_edit` replaces an exact text fragment only when the expected occurrence count matches.
+
+Use yieldshell for file discovery and content search, `file_read` for an already-known path, and `file_write` or `file_edit` for structured modification. `tools/list` exposes exactly these three `file_` tools plus the `yieldshell_` registry; any other `file_` name returns an unknown-tool error — reconnect to refresh a cached tool list.
+
+```mermaid
+flowchart TD
+    A[Agent needs filesystem access] --> B{Operation}
+    B -->|Discover paths or search content| C[yieldshell_execute with side_effects NONE]
+    B -->|Read known file or range| D[file_read]
+    B -->|Create or replace file| E[file_write]
+    B -->|Exact fragment replacement| F[file_edit]
+```
+
+For read-only discovery and search, call `yieldshell_execute` with arguments such as:
+
+```json
+[
+  {"command":"rg --files","side_effects":["NONE"]},
+  {"command":"rg -n -F 'symbol' .","side_effects":["NONE"]},
+  {"command":"find . -name '*.py'","side_effects":["NONE"]},
+  {"command":"git grep -n 'symbol'","side_effects":["NONE"]},
+  {"command":"ls -la src/","side_effects":["NONE"]}
+]
+```
+
+Prefer `rg` where it is available because it provides efficient traversal and ignore handling, but it is not required; `find`, `git grep`, `grep`, and `ls` remain valid alternatives.
 
 Cybervisor preserves annotations supplied by yieldshell. File tool annotations identify read-only, modifying, destructive, and idempotent operations. File tool names use the `file_` namespace so they cannot collide with yieldshell names. Cybervisor admits at most four blocking file operations to dedicated worker threads at once; queued requests wait asynchronously, a cancelled request that has not been admitted does not start, and a modifying operation that already started is allowed to finish its atomic durability work. Cybervisor never retries an MCP tool call after an ambiguous transport result.
 
@@ -261,3 +284,4 @@ The logger catches failures in sanitization, rendering, and log writing so an ob
 8. Relink the client after rotating credentials or changing the public URL.
 9. Check allowed `Host` and `Origin` values, proxy caching, and listener port conflicts.
 10. If file access is rejected, check the effective process working directory and remember that extra mounts are not automatically file-provider roots.
+11. If the client reports an unknown tool, reconnect to refresh `tools/list`; the file surface is exactly `file_read`, `file_write`, and `file_edit` plus the `yieldshell_` registry and discovery/search now use `yieldshell_execute` as described above.
