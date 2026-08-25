@@ -91,7 +91,7 @@ src/cybervisor/        Core CLI package (split into focused subpackages)
   client/              Daemon WebSocket client (commands, connection, rendering, streaming)
   pipeline/            Pipeline execution (runner, _execution, _continuation, _session_metadata, _cleanup, _interrupt, _routing, artifacts, contract)
   server/              Daemon WebSocket server (daemon, _daemon_config, handlers, _task_exec, tasks, _cleanup, _path)
-  sandbox/             Linux filesystem sandbox (shared preparation, validated cleanup primitives, prune discovery/reporting/escalation, daemon and one-shot lifecycles, mount policy, privileged helper, PID-1 supervisor, services)
+  sandbox/             Linux filesystem sandbox (shared preparation, validated cleanup primitives, prune discovery/reporting/escalation, daemon and attach-based exec, mount policy, privileged helper, PID-1 supervisor, services)
   evaluation/          Context-driven contracts, verifier client, decisions, events, and reply evaluation
   adapters/            Harness adapter registry and tool-specific adapters (claude, codex, opencode, cursor, antigravity, mock)
     codex/             Codex SDK adapter (adapter, _handle, _sdk_wrapper, _app_helpers)

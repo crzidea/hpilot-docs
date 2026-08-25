@@ -127,14 +127,42 @@ The optional OAuth-protected workspace MCP listener is controlled by `serve` and
 
 ### Linux Filesystem Sandbox (`cybervisor sandbox`)
 
-Launch the daemon with private Linux mount and PID namespaces, a PID-1 supervisor, and an OverlayFS copy-on-write root. The current workspace (must be an existing directory), narrow native harness-state stores, and explicit `--mount` carve-outs persist at the same absolute paths; other writes are discarded at teardown. The supervisor, daemon, agents, and sandbox-local services share the mount/PID namespace and fresh `/proc`; the sandbox creates no network namespace, so localhost, outbound connections, and port conflicts use the host network unchanged. The invoking UID/GID, supplementary groups, and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` remain intact. This is not a security boundary and does not prevent reads, host networking, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the full protection contract and lifecycle.
+Launch the daemon with private Linux mount and PID namespaces, a PID-1 supervisor, and an OverlayFS copy-on-write root. The current workspace (must be an existing directory), narrow native harness-state stores, and project-defined `sandbox.mounts` carve-outs persist; other writes are discarded at teardown. The supervisor, daemon, agents, and sandbox-local services share the mount/PID namespace and fresh `/proc`; the sandbox creates no network namespace, so localhost, outbound connections, and port conflicts use the host network unchanged. The invoking UID/GID, supplementary groups, and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` remain intact. This is not a security boundary and does not prevent reads, host networking, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the full protection contract and lifecycle.
+
+Declare stable persistent carve-outs in the workspace's tracked `cybervisor.yaml`:
+
+```yaml
+sandbox:
+  mounts:
+    - source: /srv/reference-data
+      target: /reference
+      mode: ro
+    - source: ./fixtures
+      target: /workspace-fixtures
+      mode: ro
+    - source: ~/.cache/my-tool
+```
+
+| Field | Required | Default | Behavior |
+| --- | --- | --- | --- |
+| `sandbox.mounts[].source` | Yes | None | Host file or directory; accepts an absolute path, a `~`-prefixed path, or a path relative to the directory containing `cybervisor.yaml` |
+| `sandbox.mounts[].target` | No | Resolved absolute `source` | Absolute POSIX path exposed inside the sandbox |
+| `sandbox.mounts[].mode` | No | `rw` | `rw` persists writes directly to the host source; `ro` blocks writes through this carve-out |
+
+`cybervisor validate` checks the schema, absolute targets, modes, unknown keys, and duplicate normalized targets without requiring sources to exist. The `sandbox` block accepts only `mounts`, and each mount item accepts only `source`, `target`, and `mode`; any other key fails validation with a `sandbox.mounts[i].field` path. A missing `sandbox` block, an empty `mounts` list, or a missing `cybervisor.yaml` yields no configured mounts and behaves exactly as before.
+
+Sandbox startup expands `~`, resolves relative sources against the directory containing `cybervisor.yaml` independent of the process working directory or invocation directory, follows the same `Path.expanduser()` and `Path.resolve()` normalization as the CLI so symlinked sources normalize identically, and then requires every source to exist before privileged setup and before instance state is committed. A missing source fails startup with an error naming both the configured `source` value and the resolved absolute host path. A source-only entry therefore exposes the resolved host path at that same absolute path in `rw` mode.
+
+Configured mounts are the normal project-level approach. Repeatable `--mount HOST[:SANDBOX][:ro|rw]` values are ad-hoc overrides for one startup: a CLI entry replaces a configured entry with the same normalized target, new targets append, and the last repeated CLI entry for one target wins so exactly one mount operation is emitted per target. Exact targets owned by the sandbox—the workspace, automatic harness-state paths, and the Docker socket target under `--docker`—are rejected rather than shadowed; nested targets remain valid.
+
+Mount configuration is captured when the sandbox starts. Editing `cybervisor.yaml` does not alter a running sandbox: stop and restart it to apply changes. `cybervisor sandbox exec` inherits the running mount plan and never reloads, adds, or changes mounts. Startup logging reports one merged effective persistent-path list. An unrelated invalid `stages`, `verifier`, or global-config section does not block sandbox startup; only an unreadable YAML root or an invalid `sandbox` block fails the start. An `rw` carve-out bypasses the disposable layer for that path, while `ro` is write protection only and does not make host data confidential or turn the sandbox into a security boundary.
 
 ```bash
 cybervisor sandbox                                  # Foreground, 127.0.0.1:8765
 cybervisor sandbox --host 0.0.0.0 --port 9000
 cybervisor sandbox --background
 cybervisor sandbox --stop                          # Stop this workspace's background service
-cybervisor sandbox --mount /data:/reference:ro      # Read-only carve-out
+cybervisor sandbox --mount /alternate:/reference:ro # One-start override of sandbox.mounts target
 cybervisor sandbox --docker                         # Opt-in host socket; can bypass write protection
 
 cybervisor sandbox-service start web --cwd /workspace --env APP_ENV=test -- python -m http.server 8080
@@ -144,7 +172,7 @@ cybervisor sandbox-service stop web
 cybervisor sandbox-service list
 ```
 
-The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, PID namespace support, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` tracking the sandbox supervisor, not a container ID; the 12-character hash has no prefix and the host backing tree is hidden from the sandbox filesystem view.
+The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, PID namespace support, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as ad-hoc persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. `cybervisor sandbox exec [--workspace PATH] [--] <command> [args...]` attaches to the existing sandbox for the selected workspace, never creates or prunes state, shares the COW layer across concurrent execs, rejects startup-only `--mount`/`--docker`, requires a command argv, rejects use from inside the sandbox, and propagates child exit codes and terminal signals (each exec may prompt for `sudo` when credentials are not cached). `cybervisor sandbox prune [--workspace PATH]` garbage-collects stopped disposable state across every canonical instance for the invoking user by default and never resolves the current working directory implicitly; the optional workspace argument is only a filter, and every running sandbox is reported at `INFO` as `skipped-live` with its pid, left untouched, and compatible with exit code `0` (a mutation-boundary race also becomes `skipped-live`). Genuine cleanup, validation, mount, permission, or escalation failures and invalid arguments still produce exit code `1`; there is no `--all` flag, `--logs` and `--older-than` apply only to stopped instances, and `--dry-run` previews without mutation using identical selection. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` tracking the sandbox supervisor, not a container ID; the 12-character hash has no prefix and the host backing tree is hidden from the sandbox filesystem view, and stopping the sandbox also terminates any running exec children.
 
 `cybervisor sandbox-service {start,stop,restart,status,list}` is available only inside a running sandbox and communicates with the unprivileged supervisor over its private Unix socket at `/run/cybervisor/sandbox/supervisor.sock` discovered via `CYBERVISOR_SANDBOX_INSTANCE` and `CYBERVISOR_SANDBOX_SUPERVISOR_SOCKET`; outside the sandbox it fails with `Not running inside a Cybervisor sandbox` and never contacts host `systemd`.
 
