@@ -190,12 +190,12 @@ The removed `--image`, `--no-pull`, `--name`, and `--group-add` flags are reject
 
 ### Persistent harness state
 
-Cybervisor automatically creates and mounts only the harness-owned state directories needed to retain native sessions. These read-write carve-outs also allow each harness to update authentication and cache files located in the same store.
+Cybervisor automatically creates and mounts only the harness-owned state paths needed to retain native sessions. These read-write carve-outs also allow each harness to update authentication and cache files located in the same store.
 
 | Harness | Automatically persistent read-write paths |
 |---|---|
 | Codex | `$CODEX_HOME`, or `~/.codex` when unset |
-| Claude | `$CLAUDE_CONFIG_DIR`, or `~/.claude` when unset |
+| Claude | `$CLAUDE_CONFIG_DIR`, or `~/.claude` when unset, plus `~/.claude.json` |
 | OpenCode | `${XDG_DATA_HOME:-~/.local/share}/opencode` and `${XDG_STATE_HOME:-~/.local/state}/opencode` |
 | Antigravity | `~/.gemini/antigravity-cli` |
 | Cursor | Native project transcripts are already inside the persistent workspace |
