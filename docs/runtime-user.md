@@ -18,10 +18,11 @@ When the daemon starts, it clears all contents under `.cybervisor/logs/` (includ
 
 When a stage attempt fails in a recoverable way and retry budget remains, Cybervisor can resume the previous agent session instead of starting a new one. This is called **retry continuation**. It preserves the agent's conversational context so the retry focuses on correcting the failure rather than restarting from the original prompt.
 
-- Claude, OpenCode, and Antigravity support retry continuation. Claude resumes its captured SDK session; OpenCode reuses its serve session; and Antigravity passes the captured conversation ID through `--conversation`. All receive a focused continuation prompt.
+- Claude, Codex, OpenCode, and Antigravity support retry continuation. Claude and Codex reopen their captured SDK sessions, OpenCode reuses its serve session, and Antigravity passes the captured conversation ID through `--conversation`. All receive a focused continuation prompt.
 - During a supported stage attempt, a contract or verifier block is evaluated between agent turns and can request a focused repair turn in the same session. Each stage attempt allows up to 25 such continuation turns. If the agent does not repair the result, normal retry handling applies after the limit.
 - Adapters that do not support retry continuation fall back to the existing fresh retry behavior (new session, original prompt). Logs indicate when fallback occurs.
-- Retry counts and `max_retries` behavior are unchanged regardless of retry mode. Each retry attempt counts once toward the budget.
+- Ordinary failure retries count once toward `max_retries` regardless of whether their retry mode is fresh, continued, or fallback. Codex model-capacity retries are handled below the stage retry layer and are the exception described next.
+- A temporary Codex “model is at capacity” failure or a `responseStreamDisconnected` failure after Codex exhausts its own reconnects is translated into the SDK's typed retryable error and retried by the official `retry_on_overload()` helper in three-attempt batches. Structured error details such as the underlying WebSocket `Broken pipe` remain visible instead of being replaced by a generic terminal response. Every SDK retry invokes the same captured turn operation with the unchanged original prompt; Cybervisor does not generate a continuation prompt. After an exhausted batch, Cybervisor waits 30 seconds before the first new batch and 60 seconds before later batches. These retries continue indefinitely without consuming `max_retries`, and the inter-batch waits remain cancellable. Because the retry stays inside one adapter attempt, it does not emit a pipeline `[STAGE_RETRY]` event.
 - Deterministic harness configuration rejection is the exception: Cybervisor records one failed attempt, reports the harness diagnosis, and aborts the stage without an `after_stage` hook, session persistence, or retry. Ordinary runtime, transport, provider, hook, contract, and artifact failures remain recoverable and use the normal retry budget.
 - The `retry_mode` field in structured logs and daemon events distinguishes `fresh` (first attempt or unsupported adapter), `continued` (resumed session), and `fallback` (continuation attempted but unavailable).
 - This feature is distinct from `--start-from` (which starts a new pipeline at a chosen stage) and WebSocket client `resume` (which replays daemon events for a running task).
@@ -67,6 +68,7 @@ cybervisor submit "task" --start-from "Implement" --resume   # daemon
 - `--resume` requires `--start-from`. Using it without a start stage exits with a clear error before pipeline execution.
 - When `--resume` is set, Cybervisor loads the persisted metadata and checks whether the stored stage name, adapter name, and workspace root all match the current invocation.
 - When all checks pass and the adapter supports continuation, the start stage begins as a continued attempt using the stored session id. A stderr line like `[Implement] Confirmed continued from session <id-prefix>…` confirms the resume.
+- Codex supports this continuation and automatic retry continuation by reopening its saved thread. Keep the same `CODEX_HOME` as the original run; see the [Codex harness guide](agents/codex.md#resume-and-retries).
 - When the adapter does not support continuation, or the metadata is absent, stale, or mismatched, Cybervisor logs the reason and starts a fresh attempt. Example fallback messages:
   - `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`
   - `[<stage>] Last session not reusable (<reason>); starting fresh` where `<reason>` is one of `no_session_metadata`, `workspace_mismatch`, `stage_mismatch`, `adapter_mismatch`, `empty_session_id`, `persisted_continuation_unavailable`, or `conversation_unavailable`.
@@ -133,6 +135,7 @@ The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html
 ## Live stderr output
 
 While a stage runs, cybervisor prints the agent’s activity to your terminal and records per-stage logs under `.cybervisor/logs/`. Each line is prefixed with the stage name and adapter name in brackets, for example `[Spec][claude] reply: ...` or `[Verify][codex] tool call: Bash`. Adapter names use the canonical lowercase form (`claude`, `codex`, `opencode`, `cursor`, `antigravity`, `mock`) — when filtering or grepping logs, always use the lowercase adapter name.
+Codex descendant activity adds a `[subagent:<label>]` suffix; see [Codex subagent logs](agents/codex.md#subagent-logs) for labeling, timing, hierarchy, and JSONL details.
 
 The output uses three canonical event kinds:
 
@@ -186,6 +189,7 @@ cybervisor submit --path prompts/ --config custom.yaml --start-from Implement --
 - Pipeline boundaries such as `--end-after` and `--end-before` continue to apply to every file in the batch until cleared.
 - `--end-after` and `--end-before` are mutually exclusive (this applies to all `submit` commands, not just `--path`).
 - Reaching either a submit-time boundary or an operator-updated `cybervisor end --after <stage>` / `cybervisor end --before <stage>` boundary stops the whole batch, leaves the halted plan in the source directory, does not submit later plans, and exits `0`.
+- If an operator sets a boundary for a stage the active task has already passed, the active task completes normally, its plan moves to `completed/`, and the boundary carries into the next submitted task. For example, `cybervisor end --before Plan` during Commit finishes that Commit task, submits the next plan, then halts task 2 before its Plan stage executes; task 2 remains in the source directory and the batch exits `0`.
 - `cybervisor end --clear` removes both stop-after and stop-before boundaries from the current task and drops the active batch process's effective boundary, so the current task can finish normally and every later plan is submitted without a boundary. This batch-wide effect is process-local; a new batch invocation uses its own command-line flags.
 - For a single-task `submit`, `cybervisor end --clear` changes only that task; there are no later plans to inherit the cleared boundary.
 

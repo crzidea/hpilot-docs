@@ -127,7 +127,7 @@ The optional OAuth-protected workspace MCP listener is controlled by `serve` and
 
 ### Linux Filesystem Sandbox (`cybervisor sandbox`)
 
-Launch the daemon with private Linux mount and PID namespaces, a PID-1 supervisor, and an OverlayFS copy-on-write root. The current workspace (must be an existing directory), narrow native harness-state stores, and project-defined `sandbox.mounts` carve-outs persist; other writes are discarded at teardown. The supervisor, daemon, agents, and sandbox-local services share the mount/PID namespace and fresh `/proc`; the sandbox creates no network namespace, so localhost, outbound connections, and port conflicts use the host network unchanged. The invoking UID/GID, supplementary groups, and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` remain intact. This is not a security boundary and does not prevent reads, host networking, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the full protection contract and lifecycle.
+Launch the daemon with private Linux mount and PID namespaces, a PID-1 supervisor, and an OverlayFS copy-on-write root. The current workspace (must be an existing directory), local usage database, narrow native harness-state stores, and project-defined `sandbox.mounts` carve-outs persist; other writes are discarded at teardown. The supervisor, daemon, agents, and sandbox-local services share the mount/PID namespace and fresh `/proc`; the sandbox creates no network namespace, so localhost, outbound connections, and port conflicts use the host network unchanged. The invoking UID/GID, supplementary groups, and `HOME`/`USER`/`LOGNAME`/`SHELL`/`PATH` remain intact. This is not a security boundary and does not prevent reads, host networking, privileged `chroot` escape, kernel attacks, host IPC access, read confidentiality, resource exhaustion, or `sudo`/root usability. See [Linux Filesystem Sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) for the full protection contract and lifecycle.
 
 Declare stable persistent carve-outs in the workspace's tracked `cybervisor.yaml`:
 
@@ -153,7 +153,7 @@ sandbox:
 
 Sandbox startup expands `~`, resolves relative sources against the directory containing `cybervisor.yaml` independent of the process working directory or invocation directory, follows the same `Path.expanduser()` and `Path.resolve()` normalization as the CLI so symlinked sources normalize identically, and then requires every source to exist before privileged setup and before instance state is committed. A missing source fails startup with an error naming both the configured `source` value and the resolved absolute host path. A source-only entry therefore exposes the resolved host path at that same absolute path in `rw` mode.
 
-Configured mounts are the normal project-level approach. Repeatable `--mount HOST[:SANDBOX][:ro|rw]` values are ad-hoc overrides for one startup: a CLI entry replaces a configured entry with the same normalized target, new targets append, and the last repeated CLI entry for one target wins so exactly one mount operation is emitted per target. Exact targets owned by the sandbox—the workspace, automatic harness-state paths, and the Docker socket target under `--docker`—are rejected rather than shadowed; nested targets remain valid. Targets that are ancestors or descendants of the private `/run/cybervisor/sandbox` supervisor runtime are also rejected after symlink resolution, so a source-only `/var/run` mount normalizes to `/run` and fails before privileged setup instead of replacing the sandbox's private runtime directory.
+Configured mounts are the normal project-level approach. Repeatable `--mount HOST[:SANDBOX][:ro|rw]` values are ad-hoc overrides for one startup: a CLI entry replaces a configured entry with the same normalized target, new targets append, and the last repeated CLI entry for one target wins so exactly one mount operation is emitted per target. Exact targets owned by the sandbox—the workspace, automatic usage-database and harness-state paths, and the Docker socket target under `--docker`—are rejected rather than shadowed; nested targets remain valid. Targets that are ancestors or descendants of the private `/run/cybervisor/sandbox` supervisor runtime are also rejected after symlink resolution, so a source-only `/var/run` mount normalizes to `/run` and fails before privileged setup instead of replacing the sandbox's private runtime directory.
 
 Mount configuration is captured when the sandbox starts. Editing `cybervisor.yaml` does not alter a running sandbox: stop and restart it to apply changes. `cybervisor sandbox exec` inherits the running mount plan and never reloads, adds, or changes mounts. Startup logging reports one merged effective persistent-path list. An unrelated invalid `stages`, `verifier`, or global-config section does not block sandbox startup; only an unreadable YAML root or an invalid `sandbox` block fails the start. An `rw` carve-out bypasses the disposable layer for that path, while `ro` is write protection only and does not make host data confidential or turn the sandbox into a security boundary.
 
@@ -325,7 +325,7 @@ Validates `~/.cybervisor/config.yaml` connectivity and credentials. It also chec
 
 ### `cybervisor validate` (Config Safety)
 Checks `cybervisor.yaml` for route safety and prompt synchronization. It exits `0` on success and `2` on validation failure with an actionable message naming the offending stage and field, consistent with the pipeline configuration-error exit code; `--show-guidance` does not change the exit code.
-- Use `--show-guidance` to preview the exact contract instructions generated for the agent.
+- Use `--show-guidance` to preview the effective global instructions and the exact contract instructions generated for the agent.
 
 ## Stage Configuration
 
@@ -581,6 +581,28 @@ When `Review Plan` completes successfully, the visit counters for `Review Code` 
 
 See the full reference in [Pipeline Authoring Guide](pipeline-authoring.md#reset_iterations) for runtime semantics, logging, and event details.
 
+### Global Instructions: `instructions`
+
+Use the optional top-level `instructions` string in `cybervisor.yaml` for short, durable execution-context rules that must reach every harness-backed stage spawned by Cybervisor. The field is opt-in; an absent, `null`, empty, or whitespace-only value adds nothing and preserves the existing stage prompts byte for byte. Other value types are invalid.
+
+```yaml
+instructions: |
+  You are running as a Cybervisor-spawned agent.
+  Do not create, edit, move, or delete files under `.proposals/`.
+
+stages:
+  - name: Plan
+    prompt: Create the implementation plan.
+  - name: Implement
+    prompt: Implement the approved plan.
+```
+
+Cybervisor places the normalized text in a `<pipeline_instructions>` block before each stage's own prompt. The canonical assembled order is global instructions, stage prompt, routed contract context, stage `read_only_paths`, fresh-retry feedback, and contract guidance. The global block is applied again on fresh retries, fallback retries, continued-session retry prompts, contract-routed revisits, and later iterations. It supplements rather than replaces each stage's `prompt` or `prompt_template`.
+
+The field applies only to harness-backed stages launched by Cybervisor. A `command` stage receives its configured shell command unchanged, and a chat opened directly in the same repository outside Cybervisor does not receive these instructions. Use `AGENTS.md` for repository-wide guidance that should also reach interactive chats. `cybervisor validate --show-guidance` displays the effective global instructions once before per-stage contract guidance, the full text is printed once at pipeline start, and the run log records a `GlobalInstructions` entry with their length and digest once per stage visit without copying the full text on every retry.
+
+`instructions` is advisory prompt context, not a permission boundary. A model can disobey it. Use per-stage [`read_only_paths`](#stage-config-read_only_paths) for supported write detection or native denial, and use the [Linux filesystem sandbox](testing.md#linux-filesystem-sandbox-cybervisor-sandbox) when disposable filesystem writes or persistent mount boundaries are required.
+
 ### Global Config: `disabled_skills`
 
 Add a top-level `disabled_skills` list in `cybervisor.yaml` to selectively disable project-local agent skills before a pipeline run. This prevents skill sets that conflict with cybervisor's own workflow and contract enforcement from interfering with autonomous execution.
@@ -637,6 +659,7 @@ stages:
 - A pattern with an ignored or uncovered static prefix produces a warning that names the pattern and is skipped. Other covered patterns remain active.
 - Detected changes fail the attempt and remain in the working tree; Cybervisor never restores or deletes them.
 - Independent nested repositories are resolved from the protected prefix, even when an outer repository ignores them.
+- During nested repository discovery, permission-denied subdirectories are skipped only when Git confirms they are ignored. Accessible ignored trees are still searched for independent repositories. Permission failures for non-ignored directories, directly selected scan roots, or protected Git-visible files still abort the guard; the guard cannot protect repositories hidden inside an inaccessible ignored directory.
 - When `read_only_paths` is empty or absent for a stage, no adapter-level read-only enforcement is active for that stage.
 - Adapter-level read-only enforcement is per-stage: stages with `read_only_paths` get write protection; stages without it run without enforcement.
 - When `read_only_paths` is non-empty, the pipeline runner also appends a read-only-paths section to the stage prompt listing each pattern and instructing the agent not to modify matching files. This reduces wasted tool-call budget on writes that would be blocked anyway. The section appears after the injection appendix (if any) and before contract guidance.

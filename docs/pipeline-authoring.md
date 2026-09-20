@@ -22,6 +22,10 @@ These constraints are non-negotiable and will block execution if violated:
 10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. Cybervisor uses stage names in generated artifact and log paths.
 11. **Contract Schema:** A stage `contract` accepts only `fields`, `field_definitions`, `field_descriptions`, `required_tasks`, and `routes`; unknown keys are rejected at load time with a message naming the offending field(s).
 
+## Pipeline-wide instructions
+
+When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. Cybervisor prepends the resulting `<pipeline_instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, Cybervisor-only scope, diagnostics, and the distinction between advisory instructions and write enforcement.
+
 ## Command stages
 
 Command stages run a non-empty shell string from the workspace root. Pipeline configuration is trusted executable input. POSIX shell features such as pipes, globs, and `&&` are supported, and normal context placeholders such as `{stage_name}` and `{objective}` are rendered before launch.
@@ -600,7 +604,9 @@ flowchart LR
 - Shared evaluation and final pipeline validation enforce identical rules.
 - Contracts without `required_tasks` retain their current artifact shape and behavior.
 
-**Guidance rendering:** When `required_tasks` is configured, the auto-injected contract guidance includes `Completed Tasks` in every status example and adds instructions warning the agent to list an item only after doing the work.
+**Guidance rendering:** Generated contract guidance is enclosed in `<contract_guidance>` and `</contract_guidance>` delimiters to distinguish it from the preceding stage instructions. The enclosed instructions and YAML examples remain Markdown; the delimiters organize the prompt and do not change contract validation or routing. Initial contract guidance follows the original stage instructions and explicitly requires completing all stage work, passing required checks, and fixing known mistakes within the stage's scope before writing a truthful artifact. This applies even without `required_tasks` and preserves the original stage's responsibilities, including review and failure routing. When `required_tasks` is configured, the auto-injected contract guidance includes `Completed Tasks` in every status example and adds instructions warning the agent to list an item only after doing the work.
+
+Contract correction prompts reference the original contract instructions instead of repeating the full schema and examples. They include the validation issue and, for status errors, the allowed statuses. These prompts direct the agent to resume the original stage goal, preserve completed work, finish remaining tasks and required checks, and then write a truthful artifact. A missing artifact can mean unfinished work, so retries require investigating blockers and continuing independent work that can advance the goal. They do not authorize fabricated completion evidence. If an external prerequisite remains unavailable after investigation and no further work can proceed, the agent reports the concrete blocker and attempted remedies without claiming success; the existing retry limits still apply. Contract corrections and fresh and resumed stage retries explicitly instruct the agent not to stop until all stage work is complete, required checks pass, and all known mistakes are fixed. This requires verified completion without claiming that checks prove the absence of every possible defect.
 
 **Example:**
 ```yaml

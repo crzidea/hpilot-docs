@@ -8,6 +8,8 @@ title: OAuth-Protected Workspace MCP Server
 
 Cybervisor can optionally expose one OAuth 2.1-protected Streamable HTTP MCP endpoint that combines the installed `mcp-yieldshell` execution tools with workspace-scoped file tools. The endpoint is disabled unless `--mcp` is supplied.
 
+Closing a client session leaves shell and file tools available to other clients and later connections. Shared execution resources are shut down when the MCP server stops.
+
 ## Security warning
 
 The endpoint grants command execution and file modification. Bind Cybervisor to loopback behind a trusted HTTPS reverse proxy or secure tunnel, configure a high-entropy client secret, and give the client credentials only to services you trust.

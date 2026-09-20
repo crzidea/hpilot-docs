@@ -10,6 +10,8 @@ Cybervisor records pipeline tasks and stage attempts in a local SQLite database.
 
 Set `CYBERVISOR_USAGE_DB` to use another path. This is useful for isolating automation and standalone end-to-end helpers from operator history. Recording is enabled by default, requires no service, and applies to both direct runs and daemon tasks.
 
+`cybervisor sandbox` automatically mounts the resolved usage database as a persistent read-write file, so tasks recorded by the sandbox daemon remain available to `cybervisor usage` on the host. A database path inside the already-persistent workspace needs no additional mount.
+
 ## What is stored
 
 Task records contain:

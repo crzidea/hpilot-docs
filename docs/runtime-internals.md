@@ -177,7 +177,7 @@ Cancellation behavior:
 ## Adapter Compatibility
 
 - **Codex**: Uses the official synchronous `openai-codex` SDK with an explicitly selected standalone Codex CLI.
-  - **Communication**: One SDK client and thread are created per stage attempt. Notifications are normalized into canonical events while the SDK's collector returns the authoritative `final_response`. Assistant and reasoning deltas are ignored; completed items become whole `reply:` and `thinking:` blocks.
+  - **Communication**: One SDK client is created per stage attempt. Fresh attempts use `thread_start`; retry continuation and explicit `--resume` use `thread_resume` with the captured thread ID and current stage options. The first turn uses `continuation_prompt` when supplied, otherwise the stage prompt. Resume errors fail the attempt without an adapter-local fresh-thread fallback. Notifications are normalized into canonical events while the SDK's collector returns the authoritative `final_response`. Assistant and reasoning deltas are ignored; completed items become whole `reply:` and `thinking:` blocks.
   - **Turn Lifecycle**: Blocking verifier decisions continue on the same thread for at most 25 attempted turns. SDK resources close on success and failure.
   - **Cancellation**: The active turn is interrupted first. If it remains blocked for five seconds, the SDK client transport is closed. Cancellation exits with code `130` and bypasses verifier continuation.
   - **Configuration**: Threads receive full-access sandboxing, deny-all approval mode, the requested model and effort, current working directory, and autonomous base instructions.

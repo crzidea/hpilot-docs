@@ -258,12 +258,15 @@ Client may send `ping` at any time. Server responds with `pong`.
   "type": "run_complete",
   "task_id": "550e8400-e29b-41d4-a716-446655440000",
   "success": true,
-  "halted_at_end_stage": "Review Plan",
+  "halted_at_end_stage": "Plan",
+  "operator_end_before": "Plan",
   "timestamp": "2026-04-02T12:05:00.000Z"
 }
 ```
 
 `halted_at_end_stage` is optional. It is present when a submit-time boundary or an operator's `cybervisor end --after/--before` update halted a task. The value is the reached stop target, allowing a batch client to retain the current plan and stop before submitting later plans.
+
+`operator_end_after` and `operator_end_before` are optional, mutually exclusive additive fields. A successful completion includes the active operator-updated boundary so a batch client can roll an unconsumed boundary into the next daemon task. This matters when the current task completed naturally because it had already passed the requested stage: the batch archives that completed plan, submits the next plan with the carried boundary, and lets the next task halt at the requested stage. Both fields are omitted for submit-time-only boundaries, cleared operator boundaries, failures, and completions without an operator end request.
 
 ### `event_replay` — Historical Events on Resume
 
