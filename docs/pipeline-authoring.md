@@ -24,6 +24,8 @@ These constraints are non-negotiable and will block execution if violated:
 
 ## Pipeline-wide instructions
 
+For an agent stage, `max_retries` is the total budget of completed agent turns in one stage visit. The first turn and every in-session continuation each use one slot; a failed launch before a completed turn also uses one slot. Once the budget is exhausted, Cybervisor reports the stage failure without sending another repair prompt. A new routed visit follows the stage's existing retry-counter rules.
+
 When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. Cybervisor prepends the resulting `<pipeline_instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, Cybervisor-only scope, diagnostics, and the distinction between advisory instructions and write enforcement.
 
 ## Command stages
@@ -48,7 +50,7 @@ Literal braces must be doubled. For example, write <code v-pre>awk '{{print $1}}
 
 | Field | Command-stage rule |
 |---|---|
-| `max_retries` | Allowed; caps total attempts. |
+| `max_retries` | Allowed; caps total command launches or, for an agent stage, completed agent turns across launches and in-session continuations. |
 | `next_stage` | Allowed; list order is the default. Command cycles are invalid. |
 | `cleanup` | Allowed; runs before every launch. |
 | `backup_artifacts` | Allowed; runs after success. |
@@ -261,6 +263,8 @@ Replanning Reason: |
 | `description` | `str` | No | Human-readable meaning used in generated contract guidance. |
 | `injections` | `list[str]` | No | Contract fields to promote into the selected target stage's latest routed context. Default `[]`. |
 | `ignore_max_iterations` | `bool` | No | When `true`, prevents `max_iterations_next_stage` from replacing this route on the limiting completion. Default `false`. |
+
+Nonempty injected fields appear after the target stage's authored prompt as a single `<handoff>` block headed `Messages from previous stage:`. Cybervisor retains their configured order, field headings, and text; it omits the block when the selected fields contain no messages. Template variables such as `{latest_contract_findings}` still expose the plain field value.
 
 `ignore_max_iterations` accepts only a YAML boolean. Quoted strings and integers are rejected, as are unknown route keys. An ignoring route may target another stage or terminate, but it cannot route directly back to its containing stage because that would bypass the stage's maximum iteration limit indefinitely. The field is accepted but inert on a stage without `max_iterations`.
 

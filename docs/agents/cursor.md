@@ -65,7 +65,7 @@ Empty, malformed, missing, or failed task results degrade safely — no content 
 ## Continuation and Sessions
 
 - When the verifier blocks a reply, Cybervisor sends a continuation prompt through the same live SDK agent session.
-- Each stage attempt stops after 25 verifier-driven continuation loops.
+- Each completed turn, including a verifier-driven continuation, consumes one stage `max_retries` slot. The session stops when that budget is exhausted.
 - Pipeline retry continuation and `--resume` are not supported for Cursor. Retries and resumed invocations start a fresh SDK agent even though Cybervisor may record a session id in stage metadata.
 
 ## Completion and Usage

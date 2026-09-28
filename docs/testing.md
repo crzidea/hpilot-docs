@@ -95,14 +95,15 @@ flowchart TD
 ### Usage
 
 ```bash
-# Foreground daemon on 127.0.0.1:8765
+# Foreground daemon on the workspace Unix socket
 cybervisor sandbox
 
 # Custom daemon address
 cybervisor sandbox --host 0.0.0.0 --port 9000
 
 # Background service and workspace-local stop path
-cybervisor sandbox --background --port 9000
+cybervisor sandbox --background
+cybervisor sandbox --host 127.0.0.1 --port 9000  # explicit TCP
 cybervisor sandbox --stop
 
 # Start with project-defined sandbox.mounts from cybervisor.yaml
@@ -166,8 +167,9 @@ flowchart TD
 
 | Flag | Default | Purpose |
 |---|---|---|
-| `--host` | `127.0.0.1` | Daemon bind address |
-| `--port` | `8765` | Daemon bind port |
+| `--socket` | workspace `.cybervisor/run/daemon.sock` | Select a Unix endpoint; relative paths use the canonical workspace |
+| `--host` | absent | Opt into TCP with this bind address |
+| `--port` | absent | Opt into TCP with this bind port |
 | `--background` | `false` | Start a detached filesystem-sandbox service |
 | `--stop` | `false` | Stop the background service associated with the current workspace |
 | `--mount MOUNT_SPEC` | None | Repeatable ad-hoc bind carve-out using `HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw`; overrides a `sandbox.mounts` entry at the same target for one startup (bare forms default to `rw`; each host path must already exist) |
@@ -254,3 +256,9 @@ Capability and mount errors use filesystem-sandbox wording and name the failed s
 - Background startup with uncached credentials reports actionable guidance instead of hanging — run `sudo -v` interactively first.
 - A writable-layer-full condition reports an explicit out-of-space diagnostic; free space under `/tmp`, reduce heavy cache writes, or add a focused `--mount` carve-out for a cache directory.
 - Without `--docker`, no Docker socket is exposed inside the sandbox; without a valid `--mount` carve-out, writes outside the workspace are discarded at teardown.
+
+### Unix daemon and sandbox verification
+
+Allocate short disposable workspaces with `scripts/unix-daemon-review-fixture.sh setup`, then use its recorded launch and cleanup handles as documented in [Testing and development](testing-dev.md#unix-daemon-review-fixtures). Verify that two default workspaces are simultaneously reachable through distinct `0600` sockets while an owned dummy process occupies TCP 8765, and confirm no Cybervisor TCP listener exists. Repeat command protocol cases with explicit TCP and verify there is exactly one daemon listener in either mode.
+
+Real sandbox evidence must come from a disposable Linux host outside an enclosing Cybervisor sandbox with supported namespaces, OverlayFS, and cached `sudo -v`. Successful foreground and background return must follow a host-side WebSocket health exchange through the persisted socket. For an external socket, first confirm startup rejects the missing carve-out, then mount only its `0700` parent read-write at the same absolute host and sandbox path; verify read-only, remapped, and shadowing variants reject. Stop only through the disposable workspace's `cybervisor sandbox --stop` path, and record unavailable privileged or platform checks as unverified rather than passing them.

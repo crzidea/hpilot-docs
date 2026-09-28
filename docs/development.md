@@ -88,9 +88,9 @@ See [Adding an Adapter](/contributing/adding-an-adapter.html) for the full maint
 ```text
 src/cybervisor/        Core CLI package (split into focused subpackages)
   cli/                 CLI entry point (commands, parser, daemon/standalone adapters, sandbox launch/exec/prune/service adapters)
-  client/              Daemon WebSocket client (commands, connection, rendering, streaming)
+  client/              Endpoint-aware daemon WebSocket client (commands, connection, rendering, streaming)
   pipeline/            Pipeline execution (runner, _execution, _continuation, _session_metadata, _cleanup, _interrupt, _routing, artifacts, contract)
-  server/              Daemon WebSocket server (daemon, _daemon_config, handlers, _task_exec, tasks, _cleanup, _path)
+  server/              Unix/TCP WebSocket daemon, stable lifecycle locks, conservative socket ownership, handlers, tasks, and cleanup
   sandbox/             Linux filesystem sandbox (shared preparation, validated cleanup primitives, prune discovery/reporting/escalation, daemon and attach-based exec, mount policy, privileged helper, PID-1 supervisor, services)
   evaluation/          Context-driven contracts, verifier client, decisions, events, and reply evaluation
   adapters/            Harness adapter registry and tool-specific adapters (claude, codex, opencode, cursor, antigravity, mock)

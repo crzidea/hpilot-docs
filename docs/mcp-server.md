@@ -91,19 +91,19 @@ There is no Cybervisor HTML authorization page. Supplying the configured client 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--mcp` | disabled | Enable the OAuth-protected MCP listener. |
-| `--mcp-host HOST` | effective daemon `--host` | Address on which the MCP listener binds. |
+| `--mcp-host HOST` | `127.0.0.1` with a Unix daemon; effective daemon host with TCP | Address on which the independent MCP HTTP listener binds. |
 | `--mcp-port PORT` | `8766` | TCP port for the MCP listener. |
-| `--mcp-public-url URL` | derived loopback `http://HOST:PORT/mcp` URL | Canonical URL used for OAuth issuer, audience, discovery, redirects, and proxy host allowlisting; required with a non-loopback MCP bind and must be an externally reachable HTTPS URL ending in `/mcp`. |
+| `--mcp-public-url URL` | derived local `http://HOST:PORT/mcp` URL | Canonical URL used for OAuth issuer, audience, discovery, redirects, and proxy host allowlisting; required unless the MCP host is `localhost` or `127.0.0.1`, and otherwise must be an externally reachable HTTPS URL ending in `/mcp`. |
 | `--mcp-allowed-origin ORIGIN` | built-in local and public URL origins | Add an allowed browser Origin; repeat the option for multiple origins. |
 
-MCP options without `--mcp` are rejected. `--mcp-host` defaults to the effective daemon host, so a global server host setting is also respected when `serve --host` is omitted. The default bind posture is loopback; selecting a non-loopback host requires `--mcp-public-url` and prints a warning. A public URL must use HTTPS except for loopback testing and must not contain credentials, whitespace, a query, or a fragment.
+MCP options without `--mcp` are rejected. In Unix daemon mode an omitted `--mcp-host` is always `127.0.0.1`; in TCP daemon mode it inherits the effective daemon host. MCP remains a separate HTTP listener and never enables a daemon TCP listener. The default bind posture is loopback. The MCP SDK permits a local HTTP OAuth issuer only for `localhost` and `127.0.0.1`; any other inherited or explicit host, including another loopback address, requires `--mcp-public-url` with an externally reachable HTTPS URL. A public URL must not contain credentials, whitespace, a query, or a fragment.
 
 ### Startup output
 
 With MCP enabled, startup reports the internal listener, canonical OAuth resource URL, and authentication mode without printing either client credential:
 
 ```text
-Daemon listening on ws://127.0.0.1:8765
+Daemon listening on unix:///workspace/project/.cybervisor/run/daemon.sock
 MCP listening on http://127.0.0.1:8766/mcp
 MCP OAuth resource URL: https://workspace.example.com/mcp
 MCP OAuth 2.1 authentication is required.
@@ -116,7 +116,7 @@ curl -fsS http://127.0.0.1:8766/healthz
 # {"status":"ok"}
 ```
 
-If the workspace root is the home directory or a filesystem root, startup prints an additional warning because the file boundary then protects little. Start from a project directory instead. If either the WebSocket or MCP listener cannot bind, startup fails rather than leaving a WebSocket-only daemon running. Without `--mcp`, no MCP listener is created and the WebSocket daemon behaves as before.
+If the workspace root is the home directory or a filesystem root, startup prints an additional warning because the file boundary then protects little. Start from a project directory instead. If either the WebSocket or MCP listener cannot bind, startup fails rather than leaving a WebSocket-only daemon running; an unexpected runtime failure in either listener triggers coordinated teardown of both. Without `--mcp`, no MCP listener is created and the WebSocket daemon behaves as before.
 
 ## OAuth endpoints and lifecycle
 

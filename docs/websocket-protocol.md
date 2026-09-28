@@ -6,7 +6,7 @@ title: WebSocket Protocol — Cybervisor Daemon Mode
 
 > **Audience: Developers** — Systems integrators building WebSocket clients against the daemon.
 
-**Protocol Version:** 1.0 (pong `tasks` extension: v2 — includes `cwd`, `end_stage`, `end_before` per-task fields) **Transport:** WebSocket (text frames carrying JSON) **Default Endpoint:** `ws://127.0.0.1:8765`
+**Protocol Version:** 1.0 (pong `tasks` extension: v2 — includes `cwd`, `end_stage`, `end_before` per-task fields) **Transport:** WebSocket (text frames carrying JSON) **Default Endpoint:** workspace-local Unix socket `.cybervisor/run/daemon.sock` (explicit TCP remains supported)
 
 All messages are JSON objects. The server never sends messages to a client that has no active task. Each message carries a `type` field that determines its structure.
 
@@ -380,7 +380,7 @@ Note: `pong` is a connection-level keepalive response, not tied to any specific 
 
 ## Connection Lifecycle
 
-1. Client opens WebSocket connection to `ws://host:port`
+1. Client opens a WebSocket connection through the resolved Unix socket or explicit `ws://host:port` TCP endpoint; framing and messages are identical
 2. Server accepts connection; no authentication in v1
 3. Client sends a message (typically `run` or `resume`)
 4. Server and client exchange messages as described above

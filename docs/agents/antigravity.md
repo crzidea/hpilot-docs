@@ -45,7 +45,7 @@ The command-line permission override applies only to the child process. Cybervis
 - Set `CYBERVISOR_ANTIGRAVITY_PRINT_TIMEOUT` to a positive number of seconds to override it. Values above 86,400 seconds are capped.
 - When a contract or verifier blocks a completed turn, Cybervisor relaunches `agy` against the captured conversation with `--conversation <id>` and a focused continuation prompt. This repairs the stage in-session rather than immediately retrying the whole stage.
 - Eligible pipeline retries also resume the captured conversation. If the CLI explicitly reports that the conversation is unavailable, Cybervisor stops the continuation loop and uses the normal failure path. Authentication, model, permission, and timeout errors do not trigger a fresh conversation.
-- A stage attempt allows up to 25 continuation turns.
+- Each completed turn, including a conversation continuation, consumes one stage `max_retries` slot. The session stops when that budget is exhausted.
 
 ## Live stream output
 

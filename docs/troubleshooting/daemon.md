@@ -10,26 +10,18 @@ title: Daemon and Process Troubleshooting
 
 ## Daemon Mode
 
-### `Daemon not reachable at ws://127.0.0.1:8765`
+### `Daemon not reachable at unix:///.../.cybervisor/run/daemon.sock`
 
-The daemon is not running, or it is bound to a different host/port.
+The command selected the canonical current workspace and no Cybervisor WebSocket daemon answered at its Unix socket. Start it from that workspace with `cybervisor serve` or `cybervisor sandbox`. A client in a sibling or subdirectory intentionally does not discover a parent daemon; change to the daemon workspace or pass its absolute `--socket` path.
 
-```bash
-# Check if the daemon process exists
-ps aux | grep "cybervisor serve"
-
-# Start it explicitly
-cybervisor serve
-
-# Or with custom binding
-cybervisor serve --host 0.0.0.0 --port 9000
-```
-
-When using custom ports, pass `--host` and `--port` to every client command:
+For explicit TCP migration, configure `server.transport: tcp` or supply a TCP flag to every participating command:
 
 ```bash
+cybervisor serve --host 127.0.0.1 --port 9000
 cybervisor status --host 127.0.0.1 --port 9000
 ```
+
+There is no Unix-to-TCP fallback or dual listener. For `path is ... encoded bytes`, create a shorter private `0700` directory and pass `--socket`, or use explicit TCP. For a missing custom parent, create exactly that directory as the invoking user with mode `0700`. For unsafe permissions, foreign ownership, a symlink, a regular file, an unrecorded socket, or an active service, correct the named conflict rather than deleting runtime ownership records. After an owned crash, restart normally: Cybervisor reclaims only a matching recorded inactive socket while holding both lifecycle locks.
 
 ### Accepted task stream reports unknown status
 
@@ -41,7 +33,7 @@ You submitted a new task from a directory that already has a running daemon task
 
 ### Filesystem sandbox does not start
 
-Run `cybervisor sandbox --help` first to confirm the Linux filesystem-sandbox surface. Startup checks the daemon and MCP ports before privileged setup, then validates Linux, OverlayFS, writable scratch space, `sudo`, mount carve-outs, and an optional Docker socket. Failures use filesystem-sandbox wording and name the failed step; follow the named failure rather than installing Docker as a fallback — there is no container fallback or `--backend` flag.
+Run `cybervisor sandbox --help` first to confirm the Linux filesystem-sandbox surface. Startup validates the selected daemon endpoint and the MCP port before privileged setup, then validates Linux, OverlayFS, writable scratch space, `sudo`, mount carve-outs, and an optional Docker socket. Failures use filesystem-sandbox wording and name the failed step; follow the named failure rather than installing Docker as a fallback — there is no container fallback or `--backend` flag.
 
 Common remediations:
 
@@ -68,6 +60,7 @@ Common remediations:
 - **Prune refuses a mounted path:** Unmount the reported path before retrying. Cybervisor never crosses or removes a mount point during cleanup, even with `--sudo`, and reports the intersecting mount point.
 - **Prune `--older-than` or `--json` behaves unexpectedly:** Plain prune scans all canonical instances for the invoking user, while `--workspace PATH` optionally limits the selection. `--older-than` accepts only `<N>s|<N>m|<N>h|<N>d` (e.g. `30m`, `2h`, `7d`), filters stopped candidates by most recent modification time, reports too-young instances as `already-clean` without modification, and never age-filters a live instance before reporting `skipped-live`. Invalid durations are rejected before any deletion. `--json` writes one JSON object to stdout with `instances` and `summary` (`total`, `pruned`, `skipped`, `failed`, `bytes`, `dry_run`) while human output stays on stderr so stdout remains parseable; `--dry-run` renders the identical shape with intended actions.
 - **Exec command arguments are parsed unexpectedly:** A bare command works (`cybervisor sandbox exec opencode`), and `cybervisor sandbox exec -- <argv...>` remains available as an explicit separator. Cybervisor executes the argv vector directly and preserves the child exit status; use `sh -c '...'` explicitly for pipelines, redirects, or other shell syntax. Configure `--mount` and `--docker` only when starting `cybervisor sandbox`, not on exec.
+- **Custom external daemon socket is rejected:** Share only the existing private parent read-write at the identical absolute path, for example `--socket /run/user/1000/cv/daemon.sock --mount /run/user/1000/cv:/run/user/1000/cv:rw`. Read-only, remapped, COW-only, or broader shadowing mounts are rejected.
 - **Invalid `--mount` spec:** Each host path must already exist and be absolute after `~` expansion; bare `HOST` and `HOST:SANDBOX` default to `rw`. `--mount` is the ad-hoc override for project-defined `sandbox.mounts`, and its last value for a matching target wins for that startup. An invalid spec fails before any privileged setup and never uses Docker volume wording. Mount targets that overlap the private `/run/cybervisor/sandbox` supervisor runtime are rejected after symlink resolution; mount a specific socket or subpath outside that runtime instead of all of `/var/run`, which resolves to `/run` on standard Linux systems. Without `--docker`, no Docker socket is exposed.
 - **Harness state disappears after teardown:** Cybervisor automatically persists the native Codex, Claude, OpenCode, and Antigravity stores, while Cursor project transcripts persist with the workspace. If a harness uses a nonstandard store, set its supported environment override before launch or add a narrow same-path `--mount` carve-out.
 - **Sandbox task usage is missing on the host:** Restart the sandbox after upgrading so its launch-time mount plan includes the resolved `$CYBERVISOR_USAGE_DB` path or the default `~/.cybervisor/usage.sqlite3`. The database is an automatic read-write file carve-out; a path inside the workspace is already persistent.

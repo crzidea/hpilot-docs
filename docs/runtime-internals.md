@@ -168,7 +168,7 @@ Cancellation behavior:
 - For subprocess-based adapters such as OpenCode, `cancel()` delegates to process-group termination.
 - Codex interrupts the active SDK turn. A daemon watchdog closes the SDK client transport if the turn remains blocked, which terminates the standalone runtime and unblocks the notification reader.
 - For in-process adapters, `cancel()` stops the background SDK worker and joins the thread with a bounded timeout:
-  - **Claude** cancels the running SDK task on its event loop thread (`loop.call_soon_threadsafe(task.cancel)`). Cancelling at the suspended `await` unwinds the `async for` and closes the SDK async generators cleanly, avoiding the `aclose(): asynchronous generator is already running` error that a between-iteration flag can trigger. A stop event remains as a fallback for the startup race before the task exists.
+  - **Claude** requests cancellation of the running SDK task on its event loop thread with `loop.call_soon_threadsafe`; the worker checks the cancellation event every 100 ms so a delayed cross-thread wakeup cannot leave the task asleep. Cancelling at the suspended `await` unwinds the `async for` and closes the SDK async generators cleanly, avoiding the `aclose(): asynchronous generator is already running` error that a between-iteration flag can trigger. The same event covers the startup race before the task exists.
   - **Cursor** sets a `threading.Event` that the SDK thread checks between iterations.
 - **Antigravity** sends SIGINT to the `agy` process group so the CLI can emit its terminal interrupted result before bounded escalation.
 - When a daemon cancel request arrives, the handler sets the task's cancel event, optionally delivers SIGINT, and calls `handle.cancel()` on the active running handle.
@@ -178,7 +178,7 @@ Cancellation behavior:
 
 - **Codex**: Uses the official synchronous `openai-codex` SDK with an explicitly selected standalone Codex CLI.
   - **Communication**: One SDK client is created per stage attempt. Fresh attempts use `thread_start`; retry continuation and explicit `--resume` use `thread_resume` with the captured thread ID and current stage options. The first turn uses `continuation_prompt` when supplied, otherwise the stage prompt. Resume errors fail the attempt without an adapter-local fresh-thread fallback. Notifications are normalized into canonical events while the SDK's collector returns the authoritative `final_response`. Assistant and reasoning deltas are ignored; completed items become whole `reply:` and `thinking:` blocks.
-  - **Turn Lifecycle**: Blocking verifier decisions continue on the same thread for at most 25 attempted turns. SDK resources close on success and failure.
+  - **Turn Lifecycle**: Blocking verifier decisions continue on the same thread while the shared stage attempt budget remains. Each completed turn consumes one `max_retries` slot, including in-session contract repair and verifier continuations; the adapter's 25-turn safety cap still applies to direct adapter callers without a pipeline budget. SDK resources close on success and failure.
   - **Cancellation**: The active turn is interrupted first. If it remains blocked for five seconds, the SDK client transport is closed. Cancellation exits with code `130` and bypasses verifier continuation.
   - **Configuration**: Threads receive full-access sandboxing, deny-all approval mode, the requested model and effort, current working directory, and autonomous base instructions.
   - **Permissions**: the shared Git-backed read-only guard is the sole authority for configured path subsets. Matching Git-visible changes fail the attempt and remain in the working tree. Git administration and ignored files are outside its scope.
@@ -272,7 +272,7 @@ flowchart LR
     S --> H[Halt classification]
 ```
 
-All client commands accept `--host` and `--port` to override the daemon address. Defaults come from `~/.cybervisor/config.yaml` (`server.host`, `server.port`). The connection timeout is 5 seconds; commands exit `1` with a "daemon not reachable" message on timeout or connection failure.
+All client commands use the shared typed endpoint resolver and accept `--socket`, `--host`, and `--port`. The default is the canonical invocation workspace Unix socket; either TCP flag opts into TCP, and conflicting flags fail before connection. Resolution occurs once before task-specific directory changes, and reconnects reuse that immutable endpoint. The connection timeout is 5 seconds; failures name the selected transport and actual endpoint without fallback.
 
 ## Native Session Persistence and Indexing
 

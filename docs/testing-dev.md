@@ -126,3 +126,15 @@ For a generated-project smoke test, prepare an isolated workspace and launch the
 cd .tmp/e2e-demo
 cybervisor sandbox
 ```
+
+## Unix daemon review fixtures
+
+Use `scripts/unix-daemon-review-fixture.sh setup` to allocate a short `/tmp/cvuds.*` base containing isolated workspaces `a` and `b`, a private external socket parent, deterministic two-stage, 60-second cancellation, and large-output command pipelines, and two batch plans. The fixture uses command stages and never makes paid harness calls. Record the printed base path.
+
+Start a foreground daemon owned by the fixture with `scripts/unix-daemon-review-fixture.sh start BASE a`, or use `start-background` in place of `start` to exercise detached readiness; the script records only the exact child handle it created, waits for a real `status` health exchange, and prints the canonical workspace, Unix endpoint, and owned handle. Run the same command for workspace `b` to exercise isolation. In a workspace, use `cybervisor submit --config cybervisor.yaml`, `cybervisor submit --config long.yaml`, `cybervisor submit --config large.yaml`, and `cybervisor submit --path plans --config cybervisor.yaml` for deterministic short, long-running, multi-stage, large-output, and batch cases. Use the task IDs printed by submit for attach, logs, cancel, and end operations.
+
+Stop a fixture with `scripts/unix-daemon-review-fixture.sh stop BASE a`. Simulate an ungraceful exit only with `scripts/unix-daemon-review-fixture.sh crash BASE a`; this sends `SIGKILL` solely to the exact PID recorded by that fixture and never scans for processes or removes a daemon lock. Restart with `start` to exercise recorded stale-socket recovery. After a crash, replacement-safe cleanup can be inspected with the focused `tests/unit/test_unix_socket_lifecycle.py` scenarios; connection loss, replay gaps, accepted-task non-resubmission, and pending batch behavior are deterministic in `tests/unit/test_client_reconnect.py` and `tests/unit/test_batch_submit.py`. Run those tests directly rather than disrupting the active workspace daemon.
+
+Use `scripts/unix-daemon-review-fixture.sh cleanup BASE` only after all fixture-owned daemons have stopped. Cleanup consults each recorded child handle and removes only the supplied disposable base. Never point the fixture at a live project, signal PID 1 or PID 2, scan and signal Cybervisor processes, or delete `.cybervisor/daemon.lock` or sandbox runtime locks.
+
+Focused lifecycle regressions in `tests/unit/test_unix_socket_lifecycle.py`, `tests/unit/test_sandbox_daemon_endpoint.py`, and `tests/unit/test_unix_daemon_transport.py` cover replacement sockets during failed startup, cleanup errors releasing endpoint locks, symlinked default runtime directories, workspace-local and external mount shadowing, and coordinated teardown after either listener fails. These tests use disposable paths and in-process fault injection; they do not establish real privileged sandbox reachability.

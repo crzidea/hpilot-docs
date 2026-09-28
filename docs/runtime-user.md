@@ -19,9 +19,9 @@ When the daemon starts, it clears all contents under `.cybervisor/logs/` (includ
 When a stage attempt fails in a recoverable way and retry budget remains, Cybervisor can resume the previous agent session instead of starting a new one. This is called **retry continuation**. It preserves the agent's conversational context so the retry focuses on correcting the failure rather than restarting from the original prompt.
 
 - Claude, Codex, OpenCode, and Antigravity support retry continuation. Claude and Codex reopen their captured SDK sessions, OpenCode reuses its serve session, and Antigravity passes the captured conversation ID through `--conversation`. All receive a focused continuation prompt.
-- During a supported stage attempt, a contract or verifier block is evaluated between agent turns and can request a focused repair turn in the same session. Each stage attempt allows up to 25 such continuation turns. If the agent does not repair the result, normal retry handling applies after the limit.
+- During a supported stage attempt, a contract or verifier block is evaluated between agent turns and can request a focused repair turn in the same session. Each completed turn consumes one `max_retries` slot. If the budget is exhausted after a block, the stage fails without another repair turn.
 - Adapters that do not support retry continuation fall back to the existing fresh retry behavior (new session, original prompt). Logs indicate when fallback occurs.
-- Ordinary failure retries count once toward `max_retries` regardless of whether their retry mode is fresh, continued, or fallback. Codex model-capacity retries are handled below the stage retry layer and are the exception described next.
+- A launch that fails before completing a turn consumes one `max_retries` slot. A fresh or resumed launch can contain multiple completed turns; each turn consumes a slot. Codex model-capacity retries are handled below the stage retry layer and are the exception described next.
 - A temporary Codex “model is at capacity” failure or a `responseStreamDisconnected` failure after Codex exhausts its own reconnects is translated into the SDK's typed retryable error and retried by the official `retry_on_overload()` helper in three-attempt batches. Structured error details such as the underlying WebSocket `Broken pipe` remain visible instead of being replaced by a generic terminal response. Every SDK retry invokes the same captured turn operation with the unchanged original prompt; Cybervisor does not generate a continuation prompt. After an exhausted batch, Cybervisor waits 30 seconds before the first new batch and 60 seconds before later batches. These retries continue indefinitely without consuming `max_retries`, and the inter-batch waits remain cancellable. Because the retry stays inside one adapter attempt, it does not emit a pipeline `[STAGE_RETRY]` event.
 - Deterministic harness configuration rejection is the exception: Cybervisor records one failed attempt, reports the harness diagnosis, and aborts the stage without an `after_stage` hook, session persistence, or retry. Ordinary runtime, transport, provider, hook, contract, and artifact failures remain recoverable and use the normal retry budget.
 - The `retry_mode` field in structured logs and daemon events distinguishes `fresh` (first attempt or unsupported adapter), `continued` (resumed session), and `fallback` (continuation attempted but unavailable).
@@ -77,7 +77,7 @@ cybervisor submit "task" --start-from "Implement" --resume   # daemon
 
 ### Instance Lock
 
-The daemon acquires an exclusive lock via `.cybervisor/daemon.lock` at startup. The lock file stores the PID, working directory, start time, and version. If the lock is held by a live process in the same directory, a new `cybervisor serve` invocation exits with an error. Stale locks (crashed processes) are detected and automatically replaced.
+The daemon holds an exclusive flock on the stable `.cybervisor/daemon.lock` inode for its lifetime. The retained file records PID, canonical workspace, start time, and version for diagnostics; PID metadata is descriptive rather than the ownership authority. Unix endpoints also retain a sibling endpoint lock and ownership record. Recovery never replaces lock inodes and reclaims only a recorded, identity-matching inactive socket while both locks are held.
 
 ### Reconnect and Resume
 
@@ -85,7 +85,7 @@ Every task event has a stable per-task sequence. After `submit` receives `run_ac
 
 ### Background Daemonization
 
-`cybervisor serve --background` fully detaches from the terminal and redirects stdin/stdout/stderr. The daemon runs until it receives `SIGINT` or `SIGTERM`, or until the process is otherwise terminated.
+`cybervisor serve --background` fully detaches from the terminal and redirects stdin/stdout/stderr. The launching command returns success only after a WebSocket health exchange against the resolved endpoint. The daemon runs until it receives `SIGINT` or `SIGTERM`, or until the process is otherwise terminated.
 
 ### WebSocket Keepalive
 
@@ -99,7 +99,7 @@ A background task runs a cleanup loop every `reconnect_ttl_seconds / 2` seconds.
 
 Cybervisor reloads `~/.cybervisor/config.yaml` (or the workspace-local `.cybervisor/config.yaml`) before every stage attempt, in both the standalone CLI (`cybervisor run`) and daemon path (`cybervisor submit`). The workspace-local config is resolved from the process CWD for `cybervisor run` and from the submitted `cwd` for daemon tasks. Global hook changes take effect at the next attempt, retry, stage, or routed visit. The resolved before and after commands remain fixed for the duration of that attempt.
 
-Agent stages also apply reloaded `harness`, `model_effort`, `stage_overrides`, and `usage_reporting`. Command stages consume the common hook snapshot but do not construct, preflight, resolve, or record an agent adapter. The `cybervisor.yaml` stage graph is fixed for the active task, and server bind settings (`host`, `port`) remain fixed for the daemon's lifetime.
+Agent stages also apply reloaded `harness`, `model_effort`, `stage_overrides`, and `usage_reporting`. Command stages consume the common hook snapshot but do not construct, preflight, resolve, or record an agent adapter. The `cybervisor.yaml` stage graph is fixed for the active task, and the resolved server endpoint remains fixed for the daemon's lifetime.
 
 An optional `stage_overrides.<stage>.iterations` mapping can progressively change harness, model, or effort at successful stage-visit thresholds. Applicable thresholds accumulate, retries stay on the current iteration, and a live edit may still change a retry's runtime at the next attempt boundary. Fresh and targeted `--start-from` startup, including `--resume` matching, resolve iteration 1. See the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for the progressive review-loop example and strict key rules.
 
@@ -128,7 +128,7 @@ Boundary updates take effect when the runner next checks a stage boundary. A cle
 
 On success, `cybervisor end --clear` prints `Cleared end boundary`, the task stream renders `[STOP_STAGE] end boundary cleared`, and `cybervisor status` omits both boundary fields for that task.
 
-All client commands accept `--host` and `--port` to override the daemon address. Defaults come from `~/.cybervisor/config.yaml` (`server.host`, `server.port`). The connection timeout is 5 seconds; commands exit `1` with a "daemon not reachable" message on timeout or connection failure.
+All daemon client commands accept `--socket`, `--host`, and `--port`. With no flags they target the current canonical workspace's configured endpoint, defaulting to `.cybervisor/run/daemon.sock`; they do not scan ancestors or fall back to TCP. An absolute socket can target another workspace, while a relative socket is workspace-relative. The connection timeout is 5 seconds; failures name the actual endpoint and suggest starting `cybervisor serve` or `cybervisor sandbox`.
 
 The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html). Batch submission moves a plan only after an uninterrupted or recovered successful `run_complete`; an unknown accepted-task outcome stops the batch and leaves the current and later plans pending because a task may still be running.
 
@@ -294,3 +294,11 @@ Native discovery uses the harness's own CLI, not Cybervisor. SDK-backed adapters
 Claude's picker is project-scoped by default and may additionally reflect native worktree or branch presentation rules. Always run it from the exact stage workspace first, then use Ctrl+A. Direct resume by the identifier is the deterministic fallback and does not require Cybervisor to write `history.jsonl`.
 
 When checking a session without continuing it, use the picker's displayed quit control and exit a directly resumed conversation before sending a prompt. In the verified Codex picker, Ctrl+C quits while Esc starts a new conversation. If you use `opencode export` only to confirm addressability, redirect its output so transcript content is not displayed or recorded.
+
+## Daemon endpoint selection and Unix lifecycle
+
+`cybervisor serve`, `sandbox`, `submit`, `status`, `attach`, `cancel`, `logs`, and `end` share one endpoint resolver. `--socket PATH` selects Unix; either `--host` or `--port` selects TCP, with the omitted TCP value coming from active configuration or the TCP default. Socket and TCP flags are mutually exclusive. Without flags, `server.transport` selects `unix` by default or explicit `tcp`; a saved host or port does not silently change transport. The endpoint is resolved once against the canonical invocation directory before submitted task paths, batch plans, or pipeline configuration can change working context.
+
+The default socket directory is created for the invoking user with mode `0700`, and the socket is restricted to `0600` before WebSocket acceptance. Custom socket parents must already exist, be owned by the invoking UID, and be private. Unix pathname limits apply to encoded absolute bytes; use a shorter private `--socket` parent or explicit TCP if the diagnostic reports an overlong path. Where the platform reports no usable Unix implementation, resolution fails with explicit TCP guidance; use `--host`/`--port` or `server.transport: tcp` instead. A missing, refused, unsafe, foreign, symlinked, unrecorded, or actively used endpoint is an error and never causes TCP fallback.
+
+A client launched from a sibling or subdirectory targets that directory rather than discovering a parent daemon. Canonical symlink aliases of the same workspace resolve to the same default socket. For an external custom socket in `cybervisor sandbox`, mount only its private parent read-write at the identical absolute path, for example `--mount /run/user/1000/cv:/run/user/1000/cv:rw`; read-only, remapped, broader shadowing, and COW-only parents are rejected. The normal workspace socket needs no extra mount because the workspace is already host-backed.

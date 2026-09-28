@@ -102,8 +102,10 @@ harnesses:
   cursor:
     api_key: your-cursor-api-key    # Required when Cursor is selected
 server:
-  host: 127.0.0.1        # Interface to bind; use 0.0.0.0 to expose externally
-  port: 8765            # WebSocket port for daemon mode
+  transport: unix       # Default; use tcp only for an explicit TCP deployment
+  socket: .cybervisor/run/daemon.sock  # Relative to the canonical daemon workspace
+  host: 127.0.0.1       # Used only by TCP
+  port: 8765             # Used only by TCP
   reconnect_ttl_seconds: 300.0   # How long completed/disconnected tasks are retained for resume
   max_event_buffer: 1000        # Maximum events buffered per task for replay
 ```
@@ -116,12 +118,14 @@ The `server` block controls the `cybervisor serve` daemon:
 
 | Setting | Default | Purpose |
 |---------|---------|---------|
-| `host` | `127.0.0.1` | Network interface to bind; `0.0.0.0` exposes on all interfaces |
-| `port` | `8765` | WebSocket port for daemon connections (must be an integer, not a string) |
+| `transport` | `unix` | Select `unix` or `tcp`; saved host/port values alone do not opt into TCP |
+| `socket` | `.cybervisor/run/daemon.sock` | Unix socket path; relative paths resolve against the canonical daemon workspace |
+| `host` | `127.0.0.1` | TCP interface, used only when TCP is selected or a TCP CLI flag is supplied |
+| `port` | `8765` | TCP port, used only when TCP is selected or a TCP CLI flag is supplied (must be an integer, not a string) |
 | `reconnect_ttl_seconds` | `300.0` | Seconds a task is kept after the last activity before cleanup; also bounds how long a disconnected client can `resume` (must be a number, not a string) |
 | `max_event_buffer` | `1000` | Maximum server events stored per task for `resume` replay; oldest events are evicted FIFO when the cap is hit (must be an integer, not a string) |
 
-Override on the command line: `cybervisor serve --host 0.0.0.0 --port 9000`.
+`--socket PATH` selects Unix and overrides configured transport/socket. Supplying `--host` or `--port` selects TCP and takes the omitted counterpart from configuration or `127.0.0.1:8765`; combining Unix and TCP flags is rejected. To preserve the former behavior, set `server.transport: tcp` or pass `cybervisor serve --host 127.0.0.1 --port 8765`.
 
 The optional OAuth-protected workspace MCP listener is controlled by `serve` and `sandbox` command-line flags rather than the `server` configuration block. Its fixed confidential OAuth client comes from `mcp.client_id` and `mcp.client_secret` in `~/.cybervisor/config.yaml`. Unlike other active global settings, these values never come from workspace-local `.cybervisor/config.yaml`, environment variables, or command-line arguments, which keeps the command-execution credentials out of project configuration and process arguments. Remote deployments also set the canonical HTTPS resource and issuer origin with `--mcp-public-url`. See [OAuth-Protected Workspace MCP Server](/mcp-server.html) for OAuth discovery, automatic approval, proxy routing, and ChatGPT and Gemini Spark setup.
 
@@ -158,7 +162,7 @@ Configured mounts are the normal project-level approach. Repeatable `--mount HOS
 Mount configuration is captured when the sandbox starts. Editing `cybervisor.yaml` does not alter a running sandbox: stop and restart it to apply changes. `cybervisor sandbox exec` inherits the running mount plan and never reloads, adds, or changes mounts. Startup logging reports one merged effective persistent-path list. An unrelated invalid `stages`, `verifier`, or global-config section does not block sandbox startup; only an unreadable YAML root or an invalid `sandbox` block fails the start. An `rw` carve-out bypasses the disposable layer for that path, while `ro` is write protection only and does not make host data confidential or turn the sandbox into a security boundary.
 
 ```bash
-cybervisor sandbox                                  # Foreground, 127.0.0.1:8765
+cybervisor sandbox                                  # Foreground, workspace Unix socket
 cybervisor sandbox --host 0.0.0.0 --port 9000
 cybervisor sandbox --background
 cybervisor sandbox --stop                          # Stop this workspace's background service
@@ -172,7 +176,7 @@ cybervisor sandbox-service stop web
 cybervisor sandbox-service list
 ```
 
-The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, PID namespace support, scratch space, ports, and MCP config before privileged setup, keeps `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as ad-hoc persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. `cybervisor sandbox exec [--workspace PATH] [--] <command> [args...]` attaches to the existing sandbox for the selected workspace, never creates or prunes state, shares the COW layer across concurrent execs, rejects startup-only `--mount`/`--docker`, requires a command argv, rejects use from inside the sandbox, and propagates child exit codes and terminal signals (each exec may prompt for `sudo` when credentials are not cached). `cybervisor sandbox prune [--workspace PATH]` garbage-collects stopped disposable state across every canonical instance for the invoking user by default and never resolves the current working directory implicitly; the optional workspace argument is only a filter, and every running sandbox is reported at `INFO` as `skipped-live` with its pid, left untouched, and compatible with exit code `0` (a mutation-boundary race also becomes `skipped-live`). Genuine cleanup, validation, mount, permission, or escalation failures and invalid arguments still produce exit code `1`; there is no `--all` flag, `--logs` and `--older-than` apply only to stopped instances, and `--dry-run` previews without mutation using identical selection. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` tracking the sandbox supervisor, not a container ID; the 12-character hash has no prefix and the host backing tree is hidden from the sandbox filesystem view, and stopping the sandbox also terminates any running exec children.
+The command is Linux-only and exits with an unsupported-platform error on other platforms with no container fallback or `--backend` flag; it requires `sudo`, validates OverlayFS, PID namespace support, scratch space, the selected endpoint, conditional TCP ports, and MCP config before privileged setup, keeps `--socket`, `--host`, `--port`, `--background`, `--stop`, `--mount`, `--docker`, and the MCP options, and describes repeatable `--mount` as ad-hoc persistent bind carve-outs (`HOST`, `HOST:SANDBOX`, or `HOST:SANDBOX:ro|rw` with bare forms defaulting to `rw` and each host path required to already exist), never as Docker volumes. `--image`, `--no-pull`, `--name`, and `--group-add` were removed and are rejected by the parser and absent from completions and help. `cybervisor sandbox exec [--workspace PATH] [--] <command> [args...]` attaches to the existing sandbox for the selected workspace, never creates or prunes state, shares the COW layer across concurrent execs, rejects startup-only `--mount`/`--docker`, requires a command argv, rejects use from inside the sandbox, and propagates child exit codes and terminal signals (each exec may prompt for `sudo` when credentials are not cached). `cybervisor sandbox prune [--workspace PATH]` garbage-collects stopped disposable state across every canonical instance for the invoking user by default and never resolves the current working directory implicitly; the optional workspace argument is only a filter, and every running sandbox is reported at `INFO` as `skipped-live` with its pid, left untouched, and compatible with exit code `0` (a mutation-boundary race also becomes `skipped-live`). Genuine cleanup, validation, mount, permission, or escalation failures and invalid arguments still produce exit code `1`; there is no `--all` flag, `--logs` and `--older-than` apply only to stopped instances, and `--dry-run` previews without mutation using identical selection. Without `--docker`, no Docker socket is exposed inside the sandbox, and with `--docker` the host socket can bypass write protection. Background startup requires cached credentials while foreground startup may prompt, and `cybervisor sandbox --stop` is workspace-scoped with background state under `/tmp/cybervisor-sandbox-<uid>/<workspace-hash>/` tracking the sandbox supervisor, not a container ID; the 12-character hash has no prefix and the host backing tree is hidden from the sandbox filesystem view, and stopping the sandbox also terminates any running exec children.
 
 `cybervisor sandbox-service {start,stop,restart,status,list}` is available only inside a running sandbox and communicates with the unprivileged supervisor over its private Unix socket at `/run/cybervisor/sandbox/supervisor.sock` discovered via `CYBERVISOR_SANDBOX_INSTANCE` and `CYBERVISOR_SANDBOX_SUPERVISOR_SOCKET`; outside the sandbox it fails with `Not running inside a Cybervisor sandbox` and never contacts host `systemd`.
 
@@ -395,6 +399,8 @@ Cybervisor trims and lowercases every non-empty effort string. It validates only
 
 A deterministic first-attempt rejection from a harness is reported as `Harness configuration rejected`. It ends the stage without consuming the remaining retry budget. Transient transport, provider, and runtime failures continue through normal retry handling.
 
+For agent stages, `max_retries` limits completed agent turns across fresh launches, resumed launches, and in-session continuations. A blocked contract or verifier evaluation can continue in the same session only while slots remain. A failed launch with no completed turn still consumes one slot; provider overload retries that repeat the same unfinished prompt do not. Command stages continue to count each command launch as one attempt.
+
 ```mermaid
 flowchart LR
     A[Resolve and normalize effort] --> B{Adapter has effort channel?}
@@ -485,6 +491,8 @@ stages:
 | `description` | `str` or `null` | `null` | Route meaning rendered in contract guidance. |
 | `injections` | `list[str]` | `[]` | Defined artifact fields promoted to the target stage. |
 | `ignore_max_iterations` | `bool` | `false` | Preserve this contract route instead of replacing it with `max_iterations_next_stage` when the limit is reached. |
+
+When a route injects nonempty fields, Cybervisor appends them to the target stage's prompt inside one `<handoff>` block headed `Messages from previous stage:`. Field headings, order, and text are preserved; no block is added if none of the selected fields has content. Prompt template variables such as `{latest_contract_findings}` continue to receive the field value directly.
 
 `ignore_max_iterations` must be an unquoted YAML boolean; strings and integers are rejected. A route cannot set it to `true` while its `next_stage` points directly back to the containing stage because that would bypass the maximum iteration limit indefinitely. It may be used on routes to another stage and terminal routes. The field is accepted but inert when the containing stage has no `max_iterations`, and it affects only route replacement rather than iteration counting or resets.
 

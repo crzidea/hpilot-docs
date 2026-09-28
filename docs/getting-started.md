@@ -244,3 +244,7 @@ cybervisor run "Create a 360 feedback system" --end-after "Review Code"
 - Run in daemon mode for headless/remote execution: [Runtime and Daemon](/runtime-user.html) and [WebSocket Protocol](/websocket-protocol.html)
 - Inspect or resume harness conversations: [Native Harness Session History](runtime-user.md#native-harness-session-history)
 - Troubleshoot common issues: [Troubleshooting](/troubleshooting/index.html)
+
+## Start the workspace daemon
+
+From the project directory, `cybervisor serve` listens only on the canonical workspace socket `.cybervisor/run/daemon.sock`; `cybervisor status` and the other daemon commands in that same directory select it automatically. Two workspaces therefore run concurrently without port allocation. Use `--socket /short/private/daemon.sock` when the encoded workspace path exceeds the platform Unix-socket limit. For an intentional TCP deployment or migration from an older release, set `server.transport: tcp` with `server.host` and `server.port`, or pass `--host 127.0.0.1 --port 8765` to both server and clients. Cybervisor never opens both listeners and never falls back between them.

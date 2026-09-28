@@ -58,12 +58,12 @@ If a stage modifies a file matching its `read_only_paths` configuration, the pro
 - See [Runtime and Daemon (User Guide)](../runtime-user.md#live-stderr-output) for the full log format reference.
 
 ### Daemon cancellation
-The Claude adapter runs in-process via a background thread. When you run `cybervisor cancel`, the daemon cancels the running SDK worker task on its event loop thread and then joins the thread. Cancellation interrupts the in-flight SDK call so the async iteration unwinds cleanly, the SDK generators close without error, and the stage stops promptly with exit code 130 — the SDK thread does not continue after cancellation.
+The Claude adapter runs in-process via a background thread. When you run `cybervisor cancel`, the daemon requests cancellation of the running SDK task and then joins the thread. The worker also checks the cancellation event at short intervals in case the cross-thread event-loop wakeup is delayed. Cancellation interrupts the in-flight SDK call so the async iteration unwinds cleanly, the SDK generators close without error, and the stage stops promptly with exit code 130 — the SDK thread does not continue after cancellation.
 
 ### Continuation and sessions
 
 - A contract or verifier block can trigger another turn in the same Claude session instead of restarting the stage.
-- Cybervisor allows up to 25 continuation turns for one stage attempt.
+- Each completed turn, including an in-session continuation, consumes one stage `max_retries` slot. The session stops when that budget is exhausted.
 - If a stage retry is needed later, Claude can reuse the captured session when retry continuation is supported. The session identifier is also recorded in `.cybervisor/logs/evaluation-events.jsonl` when evaluation runs.
 
 ## Native session discovery
