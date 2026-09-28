@@ -92,7 +92,7 @@ stage_overrides:
         effort: high
 ```
 
-Each override may set `harness`, `model`, `effort`, any subset, or nothing. The optional `iterations` mapping applies cumulative field changes starting at positive integer stage visits; retries keep their current visit, while the active config still reloads before each attempt. The example uses mini/medium at iteration 1, codex/medium at iterations 2–3, and pro/high from iteration 4. See [Configuration Reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for strict syntax, inheritance, adapter switching, diagnostics, validation, `cybervisor use` preservation, and migration.
+Each override may set `harness`, `model`, `effort`, `goal`, any subset, or nothing. The optional `iterations` mapping applies cumulative field changes starting at positive integer stage visits; retries keep their current visit, while the active config still reloads before each attempt. The example uses mini/medium at iteration 1, codex/medium at iterations 2–3, and pro/high from iteration 4. `goal: true` is a Codex-only version-qualified opt-in that keeps automatic turns as one logical operation; see [Configuration Reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for strict syntax, inheritance, adapter switching, diagnostics, validation, `cybervisor use` preservation, and migration, and the [Codex Harness Guide](agents/codex.md#native-persisted-goals) for goal setup and limits.
 
 ---
 

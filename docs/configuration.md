@@ -352,37 +352,42 @@ stage_overrides:
   Implement:
     model: openai/gpt-5.6-codex
     effort: high
+    goal: false
   Review Code:
     model: openai/gpt-5.6-mini
     iterations:
       2:
         model: openai/gpt-5.6-codex
+        goal: true
       4:
         model: openai/gpt-5.6-pro
         effort: high
+        goal: false
 ```
 
 Configuration constraints:
 
 - Override keys are case-sensitive stage names. A key must match the stage name in `cybervisor.yaml` exactly to affect that stage.
-- Valid stage override fields are exactly `harness`, `model`, `effort`, and `iterations`; each threshold value accepts only `harness`, `model`, and `effort`, so nested schedules and unknown fields are rejected. A model must be a non-empty string.
+- Valid stage override fields are exactly `harness`, `model`, `effort`, `goal`, and `iterations`; each threshold value accepts only `harness`, `model`, `effort`, and `goal`, so nested schedules and unknown fields are rejected. A model must be a non-empty string. `goal` accepts only a YAML boolean; null, strings, numbers, lists and mappings are rejected with the exact field path.
 - Harness and effort names are normalized to lowercase. Override keys remain case-sensitive, and model identifiers preserve their casing.
 - `stage_overrides: null` or an omitted mapping disables overrides. Use `{}` for an intentionally empty stage entry; a null stage entry is invalid.
 - `iterations` may be empty. Its keys must be unquoted canonical positive decimal YAML integers such as `1`, `2`, or `10`; zero, negatives, booleans, floats, quoted numbers, leading zeroes, signs, separators, and alternate-base spellings are rejected.
 
 Resolution happens independently for each harness-backed stage:
 
-1. Start with the global `harness` and the stage-level `harness`, `model`, and `effort` fields.
+1. Start with the global `harness` and the stage-level `harness`, `model`, `effort`, and `goal` fields. An entirely omitted `goal` resolves to false.
 2. Apply every threshold less than or equal to the current stage iteration in ascending numeric order, changing only the fields present at each threshold.
 3. If effort remains unset, use global `model_effort`; if model remains unset, preserve the selected harness default.
 
 Command stages do not resolve or record any of these settings. Omitting a model or effort sends nothing, preserving the harness default.
 
-The `Review Code` example starts with `openai/gpt-5.6-mini` and inherited global `medium` effort, switches to `openai/gpt-5.6-codex` at iteration 2, then switches to `openai/gpt-5.6-pro` and `high` effort at iteration 4. Iterations 1–5 therefore use mini/medium, codex/medium, codex/medium, pro/high, and pro/high. Thresholds mean “starts at iteration,” not “only on iteration,” and fields inherit independently until a later threshold replaces them. A threshold at `1` applies after the ordinary stage fields and can change the first visit.
+The `Review Code` example starts with `openai/gpt-5.6-mini` and inherited global `medium` effort, switches to `openai/gpt-5.6-codex` at iteration 2, then switches to `openai/gpt-5.6-pro` and `high` effort at iteration 4. Iterations 1–5 therefore use mini/medium, codex/medium, codex/medium, pro/high, and pro/high. Goal mode in the same example resolves disabled/enabled/enabled/disabled/disabled across visits 1–5 because an omitted goal resolves false, threshold 2 enables it, and threshold 4 disables it again. Thresholds mean “starts at iteration,” not “only on iteration,” and fields inherit independently until a later threshold replaces them. A threshold at `1` applies after the ordinary stage fields and can change the first visit.
 
 The schedule advances only after a successful routed revisit increments the stage's existing iteration counter. A failed attempt and its retry use the same iteration and therefore the same threshold unless the active config is deliberately edited between attempts. Cybervisor reloads the complete active home or workspace-local config before every attempt, so a live edit takes effect at the next attempt boundary without advancing the schedule.
 
-Every effective runtime change uses normal adapter selection and continuation safety. A harness change selects that adapter, while a harness, model, or effort change prevents reuse of an incompatible retry session. Selecting a different threshold that produces the same effective triple does not reset continuation.
+Every effective runtime change uses normal adapter selection and continuation safety. A harness change selects that adapter, while a harness, model, effort, or goal-mode change prevents reuse of an incompatible retry session. Selecting a different threshold that produces the same effective runtime does not reset continuation. Explicit false disables an inherited true value without affecting other fields.
+
+`goal: true` is an opt-in Codex-only native persisted goal. It makes all physical automatic turns inside one native operation count as one Cybervisor logical completion; the stage contract and verifier still decide acceptance. An inherited true value combined with a non-Codex effective harness fails preflight at the responsible stage or threshold path, while false is neutral. Command stages ignore goal settings because they do not resolve agent runtimes. The feature requires the exact qualified `openai-codex` 0.144.4 and `codex-cli` 0.158.0 pair and fails closed rather than falling back to ordinary turns.
 
 Standalone task startup, daemon task startup, and `cybervisor doctor` validate the base plus every distinct cumulative threshold runtime, including thresholds beyond a pipeline stage's `max_iterations`. An inherited value is never discarded to make a later harness valid; for example, switching to Cursor while inheriting an explicit effort is rejected before launch with the stage and threshold in the error.
 
@@ -415,7 +420,7 @@ flowchart LR
 After validation, stderr reports the stable settings for the attempt:
 
 ```text
-[Review Code] Harness: opencode, model: openai/gpt-5.6-codex, effort: medium, iteration threshold: 2, config source: workspace-local
+[Review Code] Harness: opencode, model: openai/gpt-5.6-codex, effort: medium, goal: disabled, iteration threshold: 2, config source: workspace-local
 ```
 
 ```mermaid
@@ -426,14 +431,14 @@ flowchart LR
     D --> E{Executor type}
     E -->|agent| F[Resolve and validate harness settings]
     E -->|command| G[Skip agent construction]
-    F --> J{Harness model or effort changed?}
+    F --> J{Harness, model, effort, or goal changed?}
     J -->|yes| I[Reset continuation state]
     J -->|no| H[Launch with stable attempt snapshot]
     I --> H
     G --> H
 ```
 
-Edits made during an attempt apply at the next attempt, stage, retry, or routed visit. The before and after phases within one attempt use the same captured effective hook pair. Changing only hooks does not reset retry continuation; changing the resolved harness, model, or effort does. JSON `Running` entries and daemon `stage_start` events include `runtime_iteration_threshold` when a threshold applies, alongside the effective runtime, iteration count, maximum iterations, and config source; the field is absent for base-only and schedule-free attempts. Usage and session metadata continue to use the effective harness, model, and effort actually launched.
+Edits made during an attempt apply at the next attempt, stage, retry, or routed visit. The before and after phases within one attempt use the same captured effective hook pair. Changing only hooks does not reset retry continuation; changing the resolved harness, model, effort, or goal mode does. JSON `Running` entries and daemon `stage_start` events include `runtime_iteration_threshold` when a threshold applies, alongside the effective runtime, iteration count, maximum iterations, and config source; the field is absent for base-only and schedule-free attempts. Usage stays attributed to the effective harness, model, and effort actually launched, while session metadata also records the effective goal mode.
 
 #### Legacy migration
 

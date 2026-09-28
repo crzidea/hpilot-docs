@@ -357,9 +357,9 @@ stages:
 
 ## VI. Stage Field Reference
 
-### Per-Stage Harness, Model, and Effort Overrides {#stage_overrides}
+### Per-Stage Harness, Model, Effort, and Goal Overrides {#stage_overrides}
 
-Harness-backed runtime settings are user-specific and live in the active global config, not in `cybervisor.yaml`. Use `stage_overrides` to set any subset of `harness`, `model`, and `effort` for a named stage. An empty mapping is valid. Command stages bypass this resolution entirely.
+Harness-backed runtime settings are user-specific and live in the active global config, not in `cybervisor.yaml`. Use `stage_overrides` to set any subset of `harness`, `model`, `effort`, and Codex-only `goal` for a named stage, with an optional cumulative `iterations` mapping for progressive stage visits. An empty mapping is valid. Command stages bypass this resolution entirely. See the [Codex Harness Guide](agents/codex.md#native-persisted-goals) for goal setup and limits.
 
 ```yaml
 harness: claude

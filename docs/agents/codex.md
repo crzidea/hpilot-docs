@@ -10,6 +10,49 @@ The Codex adapter uses the official `openai-codex` Python SDK and explicitly dir
 
 Cybervisor passes any normalized explicit effort to each SDK turn and sends nothing when effort is omitted. The installed SDK and selected model decide which values are valid. An explicit SDK rejection ends the stage on its first attempt with the SDK diagnosis rather than silently using the Codex default or repeating an unrepairable retry.
 
+## Native persisted goals
+
+Set `goal: true` in a Codex stage override or iteration threshold to opt into one native persisted goal operation. The qualified pair is `openai-codex` 0.144.4 with standalone `codex-cli` 0.158.0; startup and `cybervisor doctor` reject another pair or a missing required protocol surface without retrying or falling back to ordinary turns. Install the exact CLI with `npm install -g @openai/codex@0.158.0`, verify it with `codex --version`, and ensure `uv sync` provides the pinned SDK before enabling goal mode. Explicit false disables an inherited true, omission inherits, and any effective true on another harness is invalid. Model, effort, workspace, full-access SDK sandbox, autonomous deny-all approval mode and complete instructions are applied before activation so automatic turns inherit the same runtime.
+
+Configure the opt-in in the active global config (`~/.cybervisor/config.yaml` or workspace-local `.cybervisor/config.yaml`) using exact case-sensitive stage names:
+
+```yaml
+stage_overrides:
+  Implement:
+    harness: codex
+    goal: true
+  Review Code:
+    iterations:
+      2:
+        goal: true
+      4:
+        goal: false
+```
+
+Command stages ignore `goal` because they do not resolve agent runtimes. Use explicit `goal: false` to disable an inherited true value for later visits without affecting other fields, and see the [Configuration Reference](../configuration.md#global-harness-and-per-stage-runtime-overrides) for cumulative iteration semantics and `cybervisor use` preservation. For version, harness, state, or unconfirmed-stop failures, see [Pipeline Execution Troubleshooting](../troubleshooting/execution.md#harness-configuration-is-rejected-on-the-first-attempt).
+
+Cybervisor stores the full rendered instructions in a private run/stage-visit directory under `.cybervisor/codex-goals/`. The native objective is a short stable reference to an atomically published, hash-validated current snapshot; original instructions are immutable and correction feedback supplements rather than replaces them. Missing, partial, modified, symlinked or ownership-mismatched state fails closed. This persistence keeps instructions accessible after native compaction without adding mounts or broadening sandbox access.
+
+```mermaid
+flowchart TD
+    R[Resolve stage runtime] --> G{goal enabled?}
+    G -->|No| O[Ordinary SDK turn loop]
+    G -->|Yes| S[Validate private instruction reference]
+    S --> N[Subscribe before native activation or resume]
+    N --> P[Observe physical turns and guard checks]
+    P -->|Goal active| P
+    P -->|Terminal plus quiescent| E[One Cybervisor evaluation debit]
+    E -->|Accepted| A[Validate artifact and route]
+    E -->|Blocked| F[Fail closed without resetting native allowance]
+    P -->|Cancel or error| X[Pause, interrupt, reconcile and close]
+```
+
+Physical turn endings are progress while the goal is active. Cybervisor evaluates only after a terminal `complete` state and thread quiescence, preserves the actual final parent reply, records physical turn identifiers without treating them as attempts, and revalidates contract artifacts before routing. A terminal goal rejected by the contract or verifier fails explicitly because the qualified protocol cannot prove preservation of remaining allowance across replacement; Cybervisor never clears or recreates it to bypass token, time, usage or budget limits.
+
+Cancellation and exceptional exits pause the owned goal before interrupting the current physical turn, reconcile rollover, run the Git-backed guard at physical boundaries and close subscriptions, followers and the client. An unconfirmed stop is an explicit failure and prevents stage advancement or overlapping replacement. This remains detect-only filesystem enforcement, not preventive isolation. Native goal diagnostics and raw events appear in the ordinary console, daemon output and stage JSONL; parent usage is derived from cumulative native snapshots, replay is not double-counted and observed child usage is not added separately.
+
+The 2026-09-29 release qualification used SDK 0.144.4, CLI 0.158.0 and automatic effort `medium`. Authenticated thread `01a0e913-1d5e-70b0-96d2-ff91dde90a47` completed in two physical turns; native state reported `complete`, 12,670 tokens and 21 seconds, and both requested phase files matched. A separate active goal was paused and read back as `paused` for real cancellation evidence. Deterministic lifecycle faults remain separately identified as simulations. The runtime did not expose a separate child-usage total, and terminal verifier correction remains an explicit unsupported path rather than an allowance reset.
+
 ## Runtime
 
 - Cybervisor starts a new SDK thread for a fresh stage attempt and reopens the captured thread for retry continuation or explicit `--resume`.
@@ -105,13 +148,13 @@ cybervisor run "task" --start-from Implement --resume
 cybervisor submit "task" --start-from Implement --resume
 ```
 
-`--resume` reopens the Codex thread recorded in `.cybervisor/latest-session.json` when the saved metadata matches the selected stage, harness, workspace, and runtime settings. Use the same `CODEX_HOME` as the original run so Codex can find its stored history. `--start-from` without `--resume` starts a fresh thread.
+`--resume` reopens the Codex thread recorded in `.cybervisor/latest-session.json` when the saved metadata matches the selected stage, harness, workspace, model, effort and goal mode. Use the same `CODEX_HOME` as the original run so Codex can find its stored history. `--start-from` without `--resume` starts a fresh thread.
 
 Automatic retries reopen the thread captured by the previous failed attempt and send feedback about the failure. Both paths apply the current stage's model, effort, workspace, and autonomous permissions. If Codex rejects reopening the thread, that attempt fails with the SDK diagnosis and follows the normal pipeline failure policy; the adapter does not silently create a replacement thread within that attempt.
 
 ## Cancellation
 
-`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. If the turn does not finish within the bounded cancellation window, Cybervisor closes the SDK transport to terminate the standalone runtime and unblock the waiting turn. An interrupted stage exits with code `130` and does not start a verifier continuation.
+`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. In goal mode Cybervisor first pauses the owned persisted goal, then interrupts and reconciles any rollover; outside goal mode it interrupts the active turn directly. If shutdown does not finish within the bounded cancellation window, Cybervisor closes the SDK transport. An interrupted stage exits with code `130`, retains native history and partial output, and does not start a verifier continuation.
 
 ## Read-Only Paths
 

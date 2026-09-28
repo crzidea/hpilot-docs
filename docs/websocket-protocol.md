@@ -161,11 +161,26 @@ Client may send `ping` at any time. Server responds with `pong`.
   "stage_name": "Spec",
   "attempt": 1,
   "retry_mode": "fresh",
+  "goal": false,
   "timestamp": "2026-04-02T12:00:01.000Z"
 }
 ```
 
-`retry_mode` is optional. Values: `fresh` (first attempt or unsupported adapter), `continued` (resumed session), `fallback` (continuation attempted but unavailable). When `retry_mode` is `fallback`, an optional `fallback_reason` string is also included (for example, `"adapter_does_not_support_continuation"`, `"no_prior_session_id"`, or `"conversation_unavailable"`).
+`retry_mode` is optional. Values: `fresh` (first attempt or unsupported adapter), `continued` (resumed session), `fallback` (continuation attempted but unavailable). When `retry_mode` is `fallback`, an optional `fallback_reason` string is also included (for example, `"adapter_does_not_support_continuation"`, `"no_prior_session_id"`, or `"conversation_unavailable"`). Agent stages include the resolved `goal` boolean so task logs preserve whether native Codex goal mode was active.
+
+### `agent_output` — Live Task Output
+
+```json
+{
+  "type": "agent_output",
+  "task_id": "550e8400-e29b-41d4-a716-446655440000",
+  "message": "[Verify][codex] native goal status: complete",
+  "level": "info",
+  "timestamp": "2026-04-02T12:00:04.000Z"
+}
+```
+
+The daemon forwards the same human-readable task diagnostics shown by standalone execution, including adapter lifecycle, tool, reply, native-goal and recovery messages. `level` preserves the original `debug`, `info`, `warning`, `error`, or `critical` destination so submit, attach and logs render warnings and failures on stderr. Buffered events are replayed with the rest of the task history.
 
 ### `stage_complete` — Stage Finished
 

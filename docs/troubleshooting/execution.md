@@ -96,7 +96,7 @@ If the agent reports "Path X is protected by the pipeline (read_only_paths)", th
 
 This warning means the pipeline tried to continue a prior agent session on retry but could not, so it fell back to a fresh session. Common reasons:
 
-- **`adapter_does_not_support_continuation`** — The adapter for this stage does not have a native session-resume mechanism. Claude, OpenCode, and Antigravity support continuation; other adapters fall back to fresh retries. This is expected and does not indicate a problem.
+- **`adapter_does_not_support_continuation`** — The adapter for this stage does not have a native session-resume mechanism. Claude, Codex, OpenCode, and Antigravity support continuation; other adapters fall back to fresh retries. This is expected and does not indicate a problem.
 - **`no_prior_session_id`** — The previous attempt did not capture a session ID (e.g., the adapter crashed before the session was established). The retry starts a new session instead.
 - **`conversation_unavailable`** — Antigravity requested an in-session continuation but the CLI reported the prior conversation was unavailable. The continuation loop stops and the normal stage retry policy applies; the adapter does not silently create a fresh conversation inside that loop.
 - **`serve_process_exited_with_code_<n>`** — OpenCode-specific. The prior `opencode serve` subprocess is no longer running. The exit code is appended to the reason.
@@ -112,10 +112,11 @@ If the log reports `Harness configuration rejected by <harness>`, the selected h
 - For Cursor, remove the explicit effort; Cursor has no effort channel and is blocked before launch with `does not support model effort selection`.
 - For OpenCode, inspect the serve diagnostic tail in stderr and the stage JSONL log under `.cybervisor/logs/stages/`.
 - Run `cybervisor doctor` after correcting the configuration. Doctor checks structural readiness, while the harness or provider remains the authority on model-specific settings.
+- For native Codex goal mode, use exactly `openai-codex` 0.144.4 and `codex-cli` 0.158.0, verify that the effective harness remains Codex at every enabled threshold, and inspect `.cybervisor/codex-goals/` plus the stage JSONL for ownership, hash, status or unconfirmed-stop diagnostics. Do not delete goal state or clear the native goal to force a retry; disable future attempts with explicit `goal: false` only after owned work is confirmed stopped.
 
 ### Retry appears to restart from the beginning
 
-If the adapter does not support retry continuation, each retry starts a new agent session with the original prompt. Claude, OpenCode, and Antigravity can reuse their captured sessions when available. To reduce duplicated work on retry, consider reducing `max_retries` or restructuring the stage into smaller units.
+If the adapter does not support retry continuation, each retry starts a new agent session with the original prompt. Claude, Codex, OpenCode, and Antigravity can reuse their captured sessions when available. To reduce duplicated work on retry, consider reducing `max_retries` or restructuring the stage into smaller units.
 
 ---
 
@@ -156,7 +157,7 @@ This error message appears when the idle timeout triggers. The adapter aborts th
 
 ### "Last session available but adapter does not support continuation"
 
-This message means cybervisor found a persisted session id from the previous run but the current adapter cannot resume sessions. The stage starts as a fresh attempt. The full log line is `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`. This is expected for adapters other than OpenCode and Antigravity.
+This message means cybervisor found a persisted session id from the previous run but the current adapter cannot resume sessions. The stage starts as a fresh attempt. The full log line is `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`. This is expected for adapters other than Claude, Codex, OpenCode, and Antigravity.
 
 ### "Last session not reusable" in logs
 
@@ -167,9 +168,12 @@ This message means cybervisor found persisted session metadata but it did not ma
 - **Adapter name mismatch** (`adapter_mismatch`) — The current adapter differs from the one that captured the session id (for example, you changed `harness` or the stage has a `stage_overrides` harness override).
 - **Workspace root mismatch** (`workspace_mismatch`) — You are running from a different working directory than the original run.
 - **Empty session id** (`empty_session_id`) — The persisted metadata is structurally valid but contains a blank `session_id`. Treat it as no metadata available and start fresh.
+- **Model mismatch** (`model_mismatch`) — The current model differs from the one that captured the session id.
+- **Effort mismatch** (`runtime_mismatch`) — The current effort differs from the one that captured the session id.
+- **Goal-mode mismatch** (`goal_mismatch`) — The current Codex goal mode differs from the one that captured the session id.
 - **Persisted session not reusable** (`persisted_continuation_unavailable`) — The metadata matched, but the live serve session (for example, `opencode serve`) is not reachable, so a fresh session is started. This is the typical fallback when you run `--resume` after a previous OpenCode session has fully exited.
 
-In all cases, the stage starts as a fresh attempt. To reuse the session, resume at the same stage with the same adapter from the same working directory and use `--resume`.
+In all cases, the stage starts as a fresh attempt. To reuse the session, resume at the same stage with the same adapter, model, effort, and goal mode from the same working directory and use `--resume`.
 
 ### `--resume` fallback preserves `.cybervisor/latest-session.json`
 
