@@ -112,7 +112,7 @@ If the log reports `Harness configuration rejected by <harness>`, the selected h
 - For Cursor, remove the explicit effort; Cursor has no effort channel and is blocked before launch with `does not support model effort selection`.
 - For OpenCode, inspect the serve diagnostic tail in stderr and the stage JSONL log under `.cybervisor/logs/stages/`.
 - Run `cybervisor doctor` after correcting the configuration. Doctor checks structural readiness, while the harness or provider remains the authority on model-specific settings.
-- For native Codex goal mode, use exactly `openai-codex` 0.144.4 and `codex-cli` 0.158.0, verify that the effective harness remains Codex at every enabled threshold, and inspect `.cybervisor/codex-goals/` plus the stage JSONL for ownership, hash, status or unconfirmed-stop diagnostics. Do not delete goal state or clear the native goal to force a retry; disable future attempts with explicit `goal: false` only after owned work is confirmed stopped.
+- For native Codex goal mode, use an SDK exposing the required goal protocol and `codex-cli` 0.158.0 or newer, verify that the effective harness remains Codex at every enabled threshold, and inspect `.cybervisor/codex-goals/` plus the stage JSONL for ownership, hash, status or unconfirmed-stop diagnostics. Do not delete goal state or clear the native goal to force a retry; disable future attempts with explicit `goal: false` only after owned work is confirmed stopped.
 
 ### Retry appears to restart from the beginning
 

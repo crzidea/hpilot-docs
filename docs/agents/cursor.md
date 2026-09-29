@@ -6,7 +6,7 @@ title: Cursor Harness Guide
 
 > **Audience: Users** — Operators configuring or troubleshooting the Cursor harness adapter.
 
-The Cursor adapter uses the `cursor-sdk` Python package. Cybervisor runs the synchronous SDK in-process on a worker thread rather than launching a Cursor CLI session. The pinned SDK exposes no model-effort option. Any explicit global or per-stage effort resolved for Cursor is rejected before the harness starts with `does not support model effort selection`; omit effort to retain normal Cursor behavior. This structural rejection is independent of the effort string.
+The Cursor adapter uses the `cursor-sdk` Python package. Cybervisor runs the synchronous SDK in-process on a worker thread rather than launching a Cursor CLI session. Cybervisor's Cursor adapter does not support model-effort selection. Any explicit global or per-stage effort resolved for Cursor is rejected before the harness starts with `does not support model effort selection`; omit effort to retain normal Cursor behavior. This structural rejection is independent of the effort string.
 
 ```mermaid
 flowchart LR
@@ -132,4 +132,4 @@ The bundled bridge subprocess may briefly outlive the SDK worker because the SDK
 
 ## Native session discovery limitation
 
-Cybervisor records the identifier returned by the Cursor SDK and leaves the transcript under Cursor's normal project `agent-transcripts` storage. An authenticated smoke stage confirmed `cursor-agent --resume <session-id>` accepts that SDK identifier, but `cursor-agent ls` omitted the same session. Cybervisor therefore promises direct native resume but not native list discovery for Cursor. Follow-up scope is to compare SDK-created agent metadata and indexing with the CLI listing and add a version-pinned listing regression test before promising list discovery; until that is resolved, use the exact identifier from `.cybervisor/latest-session.json` rather than searching the list.
+Cybervisor records the identifier returned by the Cursor SDK and leaves the transcript under Cursor's normal project `agent-transcripts` storage. An authenticated smoke stage confirmed `cursor-agent --resume <session-id>` accepts that SDK identifier, but `cursor-agent ls` omitted the same session. Cybervisor therefore promises direct native resume but not native list discovery for Cursor. Follow-up scope is to compare SDK-created agent metadata and indexing with the CLI listing and add a regression test across current versions before promising list discovery; until that is resolved, use the exact identifier from `.cybervisor/latest-session.json` rather than searching the list.

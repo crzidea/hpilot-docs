@@ -16,6 +16,8 @@ uv run mypy --strict src/
 uv run pytest
 ```
 
+`uv sync` installs the versions recorded in `uv.lock`; it does not check for newer SDK releases on every run. To refresh the AI coding SDK snapshots, run `uv lock --upgrade-package claude-agent-sdk --upgrade-package openai-codex --upgrade-package cursor-sdk`, then `uv sync` and the adapter tests. Cybervisor's package requirements use minimum versions, so published installs can select newer compatible SDKs without waiting for a lockfile update.
+
 ## Publish A New `cybervisor` Release
 
 If you are preparing a new package release, use the repo helper from the repository root:
