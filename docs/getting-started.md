@@ -225,7 +225,7 @@ When a stage breaks after an agent session is captured, cybervisor persists the 
 cybervisor run "Create a 360 feedback system" --start-from "Implement" --resume
 ```
 
-- The stage name, adapter name, and workspace root must all match the stored metadata.
+- The stage name, adapter name, workspace root, resolved runtime, and persisted stage visit must match the stored metadata. Codex goal resumes regenerate `.cybervisor/goal.md` from the current rendered stage instructions.
 - If the adapter does not support continuation, or metadata is absent or mismatched, cybervisor logs the reason and starts a fresh attempt.
 - This works with both `cybervisor run` and `cybervisor submit`.
 

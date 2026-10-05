@@ -65,15 +65,15 @@ cybervisor run "task" --start-from "Implement" --resume
 cybervisor submit "task" --start-from "Implement" --resume   # daemon
 ```
 
-- Cybervisor records the latest session id together with the stage name, adapter name, workspace root, model, effort, and goal mode after any stage attempt that returns a session id.
+- Cybervisor records the latest session id together with the stage name, adapter name, workspace root, model, effort, goal mode, and stage visit after any stage attempt that returns a session id, including a confirmed interruption. Codex goal mode regenerates `.cybervisor/goal.md` for each attempt.
 - `--start-from` alone selects the starting stage and starts fresh — it does NOT automatically reuse session metadata.
 - `--resume` requires `--start-from`. Using it without a start stage exits with a clear error before pipeline execution.
-- When `--resume` is set, Cybervisor loads the persisted metadata and checks whether the stored stage name, adapter name, workspace root, model, effort, and goal mode all match the current invocation.
+- When `--resume` is set, Cybervisor loads the persisted metadata, restores the saved stage visit before resolving iteration thresholds, and checks whether the stored stage name, adapter name, workspace root, model, effort, and goal mode all match the current invocation. Codex goal mode regenerates `.cybervisor/goal.md` from the current rendered instructions before reopening the thread.
 - When all checks pass and the adapter supports continuation, the start stage begins as a continued attempt using the stored session id. A stderr line like `[Implement] Confirmed continued from session <id-prefix>…` confirms the resume.
-- Codex supports this continuation and automatic retry continuation by reopening its saved thread. Keep the same `CODEX_HOME` as the original run; see the [Codex harness guide](agents/codex.md#resume-and-retries).
+- Codex supports this continuation and automatic retry continuation by reopening its saved thread. In goal mode, blocked and paused goals resume in place with their objective, history and accounting preserved; completed, usage-limited and budget-limited goals remain terminal. Keep the same `CODEX_HOME` as the original run; see the [Codex harness guide](agents/codex.md#resume-and-retries).
 - When the adapter does not support continuation, or the metadata is absent, stale, or mismatched, Cybervisor logs the reason and starts a fresh attempt. Example fallback messages:
   - `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`
-  - `[<stage>] Last session not reusable (<reason>); starting fresh` where `<reason>` is one of `no_session_metadata`, `workspace_mismatch`, `stage_mismatch`, `adapter_mismatch`, `empty_session_id`, `model_mismatch`, `runtime_mismatch`, `goal_mismatch`, `persisted_continuation_unavailable`, or `conversation_unavailable`.
+  - `[<stage>] Last session not reusable (<reason>); starting fresh` where `<reason>` is one of `no_session_metadata`, `workspace_mismatch`, `stage_mismatch`, `adapter_mismatch`, `empty_session_id`, `invalid_stage_visit`, `model_mismatch`, `runtime_mismatch`, `goal_mismatch`, `persisted_continuation_unavailable`, or `conversation_unavailable`.
 - When a fallback occurs, the persisted metadata is preserved. The new (fresh) session id is **not** written to `.cybervisor/latest-session.json`, so a later `--resume` attempt still points at the original persisted session. If the metadata file is missing entirely when `--resume` is requested, the fresh-fallback path does not create a new `latest-session.json`; the file is written only when a normal (non-resume) run starts a new session.
 - This feature is distinct from in-run retry continuation (which resumes within the same pipeline run's retry loop) and from WebSocket client `resume` (which replays daemon events for a running task).
 
@@ -103,7 +103,7 @@ Cybervisor reloads `~/.cybervisor/config.yaml` (or the workspace-local `.cybervi
 
 Agent stages also apply reloaded `harness`, `model_effort`, `stage_overrides`, and `usage_reporting`. Command stages consume the common hook snapshot but do not construct, preflight, resolve, or record an agent adapter. The `cybervisor.yaml` stage graph is fixed for the active task, and the resolved server endpoint remains fixed for the daemon's lifetime.
 
-An optional `stage_overrides.<stage>.iterations` mapping can progressively change harness, model, effort, or goal mode at successful stage-visit thresholds. Applicable thresholds accumulate, retries stay on the current iteration, and a live edit may still change a retry's runtime at the next attempt boundary. Fresh and targeted `--start-from` startup, including `--resume` matching, resolve iteration 1. See the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for the progressive review-loop example and strict key rules.
+An optional `stage_overrides.<stage>.iterations` mapping can progressively change harness, model, effort, or goal mode at successful stage-visit thresholds. Applicable thresholds accumulate, retries stay on the current iteration, and a live edit may still change a retry's runtime at the next attempt boundary. Fresh and targeted `--start-from` startup resolve iteration 1, while `--resume` restores the persisted stage visit before matching its runtime. See the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for the progressive review-loop example and strict key rules.
 
 - **Invalid config fails fast at the next stage-attempt boundary.** A reload that produces an invalid config (for example, an unknown harness name in `stage_overrides`) is a stage setup failure. The stage fails before any cleanup, hook, command, or agent turn launches; Cybervisor does not fall back to startup-time values. The stderr line `[<stage>] Runtime config reload failed: <message>` names the invalid key or value.
 - **Runtime changes reset retry continuation state.** When a reload or iteration threshold changes a stage's resolved harness, model, effort, or goal mode, the prior session state is cleared and the next attempt starts fresh with the new settings.
@@ -118,7 +118,7 @@ The daemon is controlled by client subcommands over the WebSocket connection:
 - **`cybervisor usage`** — queries local direct-run and daemon-task history. It does not require a running daemon. See [Local Usage Metrics](/usage-metrics.html).
 
 - **`cybervisor status`** — checks whether the daemon is reachable; when reachable, prints running task IDs and stages. This command is strictly read-only — it never creates or modifies any task.
-- **`cybervisor submit`** — sends one `run` message; streams all pipeline events, resumes an accepted task after bounded transport loss, and returns the pipeline exit code on `run_complete`. Accepts a positional prompt argument or reads the task description from stdin. When no prompt is provided and all selected stages have self-contained `prompt_template` values, the task runs without an objective prompt (config-driven promptless execution). Also supports `--path <dir>` for batch submission of `.md` files (see Batch Submit below).
+- **`cybervisor submit`** — sends one `run` message; displays pipeline progress and completion events without the live agent-output trace, resumes an accepted task after bounded transport loss, and returns the pipeline exit code on `run_complete`. Accepts a positional prompt argument or reads the task description from stdin. When no prompt is provided and all selected stages have self-contained `prompt_template` values, the task runs without an objective prompt (config-driven promptless execution). Also supports `--path <dir>` for batch submission of `.md` files (see Batch Submit below).
 - **`cybervisor attach`** — sends a `resume` message; replays buffered events, then subscribes to live events until the task reaches a terminal state.
 - **`cybervisor cancel`** — sends a `cancel` message; the daemon aborts the running pipeline.
 - **`cybervisor logs`** — sends a `resume` message; drains all buffered events and outputs each as a JSON line to stdout.
@@ -136,7 +136,9 @@ The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html
 
 ## Live stderr output
 
-While a stage runs, cybervisor prints the agent’s activity to your terminal and records per-stage logs under `.cybervisor/logs/`. Each line is prefixed with the stage name and adapter name in brackets, for example `[Spec][claude] reply: ...` or `[Verify][codex] tool call: Bash`. Adapter names use the canonical lowercase form (`claude`, `codex`, `opencode`, `cursor`, `antigravity`, `mock`) — when filtering or grepping logs, always use the lowercase adapter name.
+Cybervisor prefixes human-readable stderr messages with local date, time, and UTC offset, followed by the severity and message (for example, `2026-09-29 14:32:10 +0800 | INFO | Daemon listening on ...`). Structured JSONL timestamps remain in ISO 8601 UTC for machine processing.
+
+While a stage runs, `cybervisor run`, `cybervisor serve`, and `cybervisor attach` print the agent’s activity to your terminal, and Cybervisor records per-stage logs under `.cybervisor/logs/`. `cybervisor submit` displays pipeline progress without the agent-output trace. Each agent-output line is prefixed with the stage name and adapter name in brackets, for example `[Spec][claude] reply: ...` or `[Verify][codex] tool call: Bash`. Adapter names use the canonical lowercase form (`claude`, `codex`, `opencode`, `cursor`, `antigravity`, `mock`) — when filtering or grepping logs, always use the lowercase adapter name.
 Codex descendant activity adds a `[subagent:<label>]` suffix; see [Codex subagent logs](agents/codex.md#subagent-logs) for labeling, timing, hierarchy, and JSONL details.
 
 The output uses three canonical event kinds:
@@ -280,7 +282,7 @@ Cleanup is best-effort: if a process exits between discovery and termination, no
 
 Cybervisor's `.cybervisor/logs/` directory is a per-run diagnostic stream, not a session archive. Cybervisor clears it before every standalone run, daemon startup, and daemon task. Harness-owned conversations instead remain in each harness's normal native store, and Cybervisor does not copy transcript content between those stores.
 
-`.cybervisor/latest-session.json` contains only the latest captured harness session metadata, including the session identifier, stage, adapter, workspace, and optional task, run, timestamp, model, effort, and goal-mode fields. Cybervisor uses it as the pointer for `--start-from --resume` when the selected adapter supports persisted continuation; it is not a transcript or a complete history index.
+`.cybervisor/latest-session.json` contains only the latest captured harness session metadata, including the session identifier, stage, stage visit, adapter, workspace, and optional task, run, timestamp, model, effort, and goal-mode fields. Cybervisor uses it as the pointer for `--start-from --resume` when the selected adapter supports persisted continuation; it is not a transcript or a complete history index.
 
 Native discovery uses the harness's own CLI, not Cybervisor. SDK-backed adapters can run without that CLI, but listing or direct access requires the corresponding CLI and its own authentication; run it with the same harness environment and workspace as the stage, such as `CODEX_HOME` or `CLAUDE_CONFIG_DIR`.
 

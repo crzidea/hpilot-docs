@@ -112,7 +112,7 @@ If the log reports `Harness configuration rejected by <harness>`, the selected h
 - For Cursor, remove the explicit effort; Cursor has no effort channel and is blocked before launch with `does not support model effort selection`.
 - For OpenCode, inspect the serve diagnostic tail in stderr and the stage JSONL log under `.cybervisor/logs/stages/`.
 - Run `cybervisor doctor` after correcting the configuration. Doctor checks structural readiness, while the harness or provider remains the authority on model-specific settings.
-- For native Codex goal mode, use an SDK exposing the required goal protocol and `codex-cli` 0.158.0 or newer, verify that the effective harness remains Codex at every enabled threshold, and inspect `.cybervisor/codex-goals/` plus the stage JSONL for ownership, hash, status or unconfirmed-stop diagnostics. Do not delete goal state or clear the native goal to force a retry; disable future attempts with explicit `goal: false` only after owned work is confirmed stopped.
+- For native Codex goal mode, use an SDK exposing the required goal protocol and `codex-cli` 0.158.0 or newer, verify that the effective harness remains Codex at every enabled threshold, and inspect `.cybervisor/goal.md` and the stage JSONL for instruction, status, or unconfirmed-stop diagnostics. The goal file is regenerated at the start of every attempt. Do not clear the native goal to force a retry; disable future attempts with explicit `goal: false` only after active work is confirmed stopped.
 
 ### Retry appears to restart from the beginning
 
@@ -168,12 +168,15 @@ This message means cybervisor found persisted session metadata but it did not ma
 - **Adapter name mismatch** (`adapter_mismatch`) — The current adapter differs from the one that captured the session id (for example, you changed `harness` or the stage has a `stage_overrides` harness override).
 - **Workspace root mismatch** (`workspace_mismatch`) — You are running from a different working directory than the original run.
 - **Empty session id** (`empty_session_id`) — The persisted metadata is structurally valid but contains a blank `session_id`. Treat it as no metadata available and start fresh.
+- **Invalid stage visit** (`invalid_stage_visit`) — The persisted stage visit is not a positive integer. The stage starts fresh rather than selecting an undefined iteration threshold.
 - **Model mismatch** (`model_mismatch`) — The current model differs from the one that captured the session id.
 - **Effort mismatch** (`runtime_mismatch`) — The current effort differs from the one that captured the session id.
 - **Goal-mode mismatch** (`goal_mismatch`) — The current Codex goal mode differs from the one that captured the session id.
 - **Persisted session not reusable** (`persisted_continuation_unavailable`) — The metadata matched, but the live serve session (for example, `opencode serve`) is not reachable, so a fresh session is started. This is the typical fallback when you run `--resume` after a previous OpenCode session has fully exited.
 
 In all cases, the stage starts as a fresh attempt. To reuse the session, resume at the same stage with the same adapter, model, effort, and goal mode from the same working directory and use `--resume`.
+
+After metadata matches, Codex goal mode regenerates `.cybervisor/goal.md` before reopening the thread. A missing native goal or mismatched thread id is a fail-closed execution error rather than a fresh-goal fallback.
 
 ### `--resume` fallback preserves `.cybervisor/latest-session.json`
 

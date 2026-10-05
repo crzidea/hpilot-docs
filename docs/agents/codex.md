@@ -31,7 +31,7 @@ stage_overrides:
 
 Command stages ignore `goal` because they do not resolve agent runtimes. Use explicit `goal: false` to disable an inherited true value for later visits without affecting other fields, and see the [Configuration Reference](../configuration.md#global-harness-and-per-stage-runtime-overrides) for cumulative iteration semantics and `cybervisor use` preservation. For version, harness, state, or unconfirmed-stop failures, see [Pipeline Execution Troubleshooting](../troubleshooting/execution.md#harness-configuration-is-rejected-on-the-first-attempt).
 
-Cybervisor stores the full rendered instructions in a private run/stage-visit directory under `.cybervisor/codex-goals/`. The native objective is a short stable reference to an atomically published, hash-validated current snapshot; original instructions are immutable and correction feedback supplements rather than replaces them. Missing, partial, modified, symlinked or ownership-mismatched state fails closed. This persistence keeps instructions accessible after native compaction without adding mounts or broadening sandbox access.
+Cybervisor atomically publishes the full rendered instructions to `.cybervisor/goal.md` whenever a native goal attempt starts, including retries and explicit resume. The native objective is a short stable reference to the Markdown file, and current correction feedback is appended so the instructions remain accessible after native compaction. Resume does not require a pre-existing goal file.
 
 ```mermaid
 flowchart TD
@@ -48,6 +48,8 @@ flowchart TD
 ```
 
 Physical turn endings are progress while the goal is active. Cybervisor evaluates only after a terminal `complete` state and thread quiescence, preserves the actual final parent reply, records physical turn identifiers without treating them as attempts, and revalidates contract artifacts before routing. A terminal goal rejected by the contract or verifier fails explicitly because the qualified protocol cannot prove preservation of remaining allowance across replacement; Cybervisor never clears or recreates it to bypass token, time, usage or budget limits.
+
+An active goal can remain quiet while a command or sleep tool runs. Cybervisor polls the goal notification queue for cancellation without treating an empty poll as a stage failure; goal status, transport errors and explicit cancellation determine whether it stops waiting.
 
 Cancellation and exceptional exits pause the owned goal before interrupting the current physical turn, reconcile rollover, run the Git-backed guard at physical boundaries and close subscriptions, followers and the client. An unconfirmed stop is an explicit failure and prevents stage advancement or overlapping replacement. This remains detect-only filesystem enforcement, not preventive isolation. Native goal diagnostics and raw events appear in the ordinary console, daemon output and stage JSONL; parent usage is derived from cumulative native snapshots, replay is not double-counted and observed child usage is not added separately.
 
@@ -83,6 +85,8 @@ This normalization affects logs only. Cybervisor does not change the command sen
 Codex subagents run as separate native threads. Cybervisor follows only threads explicitly referenced by collaboration or subagent-activity events and merges their observable activity into the stage stream without changing delegation, scheduling, or prompts. Direct and nested descendants are followed; each descendant uses one compact prefix rather than a chain of ancestor prefixes. Whether a stage spawns subagents is decided by the model; a run without a `[subagent:<label>]` line is normal when the model handles the task directly. No extra configuration is required beyond the normal Codex prerequisites (`codex` on `PATH`, authenticated, `multi_agent` enabled by default), and extraction ignores the collaboration tool, status, and activity kind values so newer runtimes remain observable with an older SDK. Subagent lines appear in both `cybervisor run` stderr and daemon task output (`cybervisor submit`, `cybervisor attach`, `cybervisor logs`) and in the per-stage JSONL file under `.cybervisor/logs/stages/<Stage>.jsonl`.
 
 A child line uses `[<stage>][codex][subagent:<label>]`, where `<label>` is the nickname reported by Codex or the last eight alphanumeric characters of the thread ID when no nickname is available. Child reasoning, replies, shell activity, file changes, MCP calls, web searches, collaboration calls, and failures use the same canonical rendering as the parent, and multiline `tool call:` blocks are written atomically so they are never torn by concurrent output from the parent or another child. Successful child turn completions are quiet, and a child reply never becomes the stage's final response or contributes to the parent's partial reply.
+
+When children exchange messages or reply to an ancestor, Cybervisor follows new activity without repeatedly processing unchanged past exchanges. This avoids an observation loop that can keep both Cybervisor and Codex busy after the children finish. Ordinary turns and native goals share this behavior.
 
 Example interleaved stderr (truncated IDs):
 
@@ -148,13 +152,13 @@ cybervisor run "task" --start-from Implement --resume
 cybervisor submit "task" --start-from Implement --resume
 ```
 
-`--resume` reopens the Codex thread recorded in `.cybervisor/latest-session.json` when the saved metadata matches the selected stage, harness, workspace, model, effort and goal mode. Use the same `CODEX_HOME` as the original run so Codex can find its stored history. `--start-from` without `--resume` starts a fresh thread.
+`--resume` reopens the Codex thread recorded in `.cybervisor/latest-session.json` when the saved metadata matches the selected stage, persisted stage visit, harness, workspace, model, effort and goal mode. Goal mode regenerates `.cybervisor/goal.md` from the current rendered stage instructions before reopening the thread. A blocked or paused native goal is reactivated in place, preserving its objective, history, token usage, elapsed time and budget; retry continuation uses the same behavior. Completed, usage-limited and budget-limited goals remain terminal and are not reactivated. Use the same `CODEX_HOME` as the original run so Codex can find its stored history. `--start-from` without `--resume` starts a fresh thread.
 
 Automatic retries reopen the thread captured by the previous failed attempt and send feedback about the failure. Both paths apply the current stage's model, effort, workspace, and autonomous permissions. If Codex rejects reopening the thread, that attempt fails with the SDK diagnosis and follows the normal pipeline failure policy; the adapter does not silently create a replacement thread within that attempt.
 
 ## Cancellation
 
-`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. In goal mode Cybervisor first pauses the owned persisted goal, then interrupts and reconciles any rollover; outside goal mode it interrupts the active turn directly. If shutdown does not finish within the bounded cancellation window, Cybervisor closes the SDK transport. An interrupted stage exits with code `130`, retains native history and partial output, and does not start a verifier continuation.
+`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. In goal mode Cybervisor first pauses the active persisted goal, then checks the read-only guard, interrupts and reconciles any rollover; outside goal mode it interrupts the active turn directly. If shutdown does not finish within the bounded cancellation window, Cybervisor closes the SDK transport. An interrupted stage exits with code `130`, persists the captured session for explicit resume, retains native history and partial output, and does not start a verifier continuation.
 
 ## Read-Only Paths
 

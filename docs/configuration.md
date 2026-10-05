@@ -610,7 +610,7 @@ stages:
     prompt: Implement the approved plan.
 ```
 
-Cybervisor places the normalized text in a `<pipeline_instructions>` block before each stage's own prompt. The canonical assembled order is global instructions, stage prompt, routed contract context, stage `read_only_paths`, fresh-retry feedback, and contract guidance. The global block is applied again on fresh retries, fallback retries, continued-session retry prompts, contract-routed revisits, and later iterations. It supplements rather than replaces each stage's `prompt` or `prompt_template`.
+Cybervisor places the normalized text in an `<instructions>` block before each stage's own prompt. The canonical assembled order is global instructions, stage prompt, routed contract context, stage `read_only_paths`, fresh-retry feedback, and contract guidance. The global block is applied again on fresh retries, fallback retries, continued-session retry prompts, contract-routed revisits, and later iterations. It supplements rather than replaces each stage's `prompt` or `prompt_template`.
 
 The field applies only to harness-backed stages launched by Cybervisor. A `command` stage receives its configured shell command unchanged, and a chat opened directly in the same repository outside Cybervisor does not receive these instructions. Use `AGENTS.md` for repository-wide guidance that should also reach interactive chats. `cybervisor validate --show-guidance` displays the effective global instructions once before per-stage contract guidance, the full text is printed once at pipeline start, and the run log records a `GlobalInstructions` entry with their length and digest once per stage visit without copying the full text on every retry.
 

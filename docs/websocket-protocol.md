@@ -180,7 +180,7 @@ Client may send `ping` at any time. Server responds with `pong`.
 }
 ```
 
-The daemon forwards the same human-readable task diagnostics shown by standalone execution, including adapter lifecycle, tool, reply, native-goal and recovery messages. `level` preserves the original `debug`, `info`, `warning`, `error`, or `critical` destination so submit, attach and logs render warnings and failures on stderr. Buffered events are replayed with the rest of the task history.
+The daemon forwards the same human-readable task diagnostics shown by standalone execution, including adapter lifecycle, tool, reply, terminal native-goal status and recovery messages. Repeated `active` native-goal updates are omitted from both daemon logging and forwarded output. `submit` consumes `agent_output` events without printing them; `attach` displays them, and `logs` exposes them as JSON. `level` preserves the original `debug`, `info`, `warning`, `error`, or `critical` destination for displayed agent output. Buffered events are replayed with the rest of the task history.
 
 ### `stage_complete` — Stage Finished
 
