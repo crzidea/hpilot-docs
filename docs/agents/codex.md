@@ -156,9 +156,30 @@ cybervisor submit "task" --start-from Implement --resume
 
 Automatic retries reopen the thread captured by the previous failed attempt and send feedback about the failure. Both paths apply the current stage's model, effort, workspace, and autonomous permissions. If Codex rejects reopening the thread, that attempt fails with the SDK diagnosis and follows the normal pipeline failure policy; the adapter does not silently create a replacement thread within that attempt.
 
+### Resuming a session opened in the Codex app
+
+On Unix hosts, retry continuation and explicit `--resume` can reuse the writer of a thread already loaded by the Codex app's local server. Cybervisor finds the control socket in the same `CODEX_HOME`, confirms that the server has the requested thread loaded, and connects the official Codex SDK to that server. The stage log reports `reusing existing app-server writer`. Fresh stage attempts continue to use a separate server; a missing, inaccessible, or stale socket, or a server that does not own the requested thread, falls back to the separate-server connection before any thread is resumed.
+
+An idle loaded thread can be resumed immediately. If the thread has a running turn, Cybervisor stops the attempt with an actionable diagnosis instead of sending work into that turn. If another Codex process owns the thread and its server cannot be reached, Cybervisor reports the ownership conflict without consuming stage retries. Release that thread in Codex before resuming; simply switching to another chat may leave it loaded. Shared connections use the owning server's environment and configuration; ordinary stage turns explicitly apply the selected model, effort, workspace and autonomous permissions. For native goals, the loaded server must already have matching model, workspace, permissions and any explicit effort because automatic turns cannot apply those overrides individually; a mismatch fails before the goal is reactivated.
+
+```mermaid
+flowchart TD
+    R[Resume captured thread] --> S{Reachable local server owns thread?}
+    S -->|Yes| C[Connect SDK to existing writer]
+    S -->|No| P[Start separate SDK server]
+    C --> I{Thread idle?}
+    I -->|Yes| T[Continue stage in same thread]
+    I -->|No| E[Report running turn]
+    P --> W{Writer available?}
+    W -->|Yes| T
+    W -->|No| O[Report ownership conflict]
+```
+
+Host writers are never reused from inside a Cybervisor sandbox: their commands would execute outside its filesystem and process namespaces. Release a host-owned session before resuming it inside the sandbox. A shared server also retains the loaded thread after Cybervisor disconnects; disconnecting does not unload the desktop session or shut down its server.
+
 ## Cancellation
 
-`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. In goal mode Cybervisor first pauses the active persisted goal, then checks the read-only guard, interrupts and reconciles any rollover; outside goal mode it interrupts the active turn directly. If shutdown does not finish within the bounded cancellation window, Cybervisor closes the SDK transport. An interrupted stage exits with code `130`, persists the captured session for explicit resume, retains native history and partial output, and does not start a verifier continuation.
+`cybervisor cancel`, SIGINT, and SIGTERM interrupt the active Codex turn. In goal mode Cybervisor first pauses the active persisted goal, then checks the read-only guard, interrupts and reconciles any rollover; outside goal mode it interrupts the active turn directly. If shutdown does not finish within the bounded cancellation window, Cybervisor closes the SDK transport. A shared connection closes only Cybervisor's client connection and leaves the owning server and other chats running. An interrupted stage exits with code `130`, persists the captured session for explicit resume, retains native history and partial output, and does not start a verifier continuation.
 
 ## Read-Only Paths
 
