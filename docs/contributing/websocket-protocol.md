@@ -1,26 +1,23 @@
----
-title: WebSocket Protocol — Harness Pilot Daemon Mode
----
-
-# WebSocket Protocol — Harness Pilot Daemon Mode
+# Daemon WebSocket protocol
 
 > **Audience: Developers** — Systems integrators building WebSocket clients against the daemon.
 
-**Protocol Version:** 1.0 (pong `tasks` extension: v2 — includes `cwd`, `end_stage`, `end_before` per-task fields) **Transport:** WebSocket (text frames carrying JSON) **Default Endpoint:** workspace-local Unix socket `.hpilot/run/daemon.sock` (explicit TCP remains supported)
+Clients exchange JSON text frames over the workspace Unix socket (`.hpilot/run/daemon.sock` by default) or an explicitly configured TCP endpoint. The `pong` task-status extension includes per-task `cwd`, `end_stage`, and `end_before`.
 
-All messages are JSON objects. The server never sends messages to a client that has no active task. Each message carries a `type` field that determines its structure.
+Use `ping` to check health, `run` to submit work, and `resume` with a known task ID to replay buffered events. For the equivalent CLI commands, see [Use the workspace daemon](../operations/daemon.md).
 
 ---
 
 ## Common Fields
 
-Every message includes:
+The message `type` determines which other fields apply.
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `type` | `string` | Message type identifier |
-| `task_id` | `string` | UUID of the task this message pertains to (present on server→client events; required on client→server requests) |
+| `task_id` | `string` | Identifier of the task for task-scoped requests and events |
 | `timestamp` | `string` | ISO 8601 UTC timestamp when the server generated the message |
+| `sequence` | `integer` | Position of a buffered event within its task. On reconnect, send the last processed value as `after_sequence` in the `resume` request. |
 
 ---
 
@@ -50,8 +47,8 @@ Every message includes:
 | `start_stage` | No | Non-empty stage name to begin at (default: first stage); must match a stage name in the resolved config |
 | `end_stage` | No | Non-empty stage name to stop after; the named stage is executed, then the pipeline stops; must match a stage name in the resolved config; mutually exclusive with `end_before`; updatable mid-run via `set_stop_stage` |
 | `end_before` | No | Non-empty stage name to stop before; must match a stage name in the resolved config; mutually exclusive with `end_stage` |
-| `task_id` | Yes | Non-empty client-generated UUID for this task |
-| `resume_last_session` | No | Boolean (default `false`). When `true`, the pipeline attempts to continue from the last captured agent session at `start_stage` (requires `start_stage` to also be set). Non-boolean values and `true` without `start_stage` are rejected with `invalid_message` (`resume_last_session must be a boolean when provided` and `resume_last_session requires start_stage`). If metadata is absent, mismatched, or the adapter does not support continuation, the stage starts fresh with a logged fallback reason. |
+| `task_id` | Yes | Non-empty client-supplied identifier for this task |
+| `resume_last_session` | No | Boolean (default `false`). When `true`, the pipeline attempts to continue from the last captured harness session at `start_stage` (requires `start_stage` to also be set). Non-boolean values and `true` without `start_stage` are rejected with `invalid_message` (`resume_last_session must be a boolean when provided` and `resume_last_session requires start_stage`). If metadata is absent, mismatched, or the adapter does not support continuation, the stage starts fresh with a logged fallback reason. |
 
 Malformed `run` messages are rejected with an `error` event using code `invalid_message`; the daemon does not synthesize missing required fields. Config selection is limited to files inside the current workspace so the daemon stays aligned with the documented local workflow. Stage names in `start_stage`, `end_stage`, and `end_before` are validated against the stages defined in the resolved config; unknown names result in `invalid_message`. Supplying both `end_stage` and `end_before` results in `mutually_exclusive_end_stage`. `resume_last_session` must be a boolean when provided and `true` requires `start_stage`; violations are rejected with `invalid_message` and a descriptive message.
 
@@ -166,7 +163,7 @@ Client may send `ping` at any time. Server responds with `pong`.
 }
 ```
 
-`retry_mode` is optional. Values: `fresh` (first attempt or unsupported adapter), `continued` (resumed session), `fallback` (continuation attempted but unavailable). When `retry_mode` is `fallback`, an optional `fallback_reason` string is also included (for example, `"adapter_does_not_support_continuation"`, `"no_prior_session_id"`, or `"conversation_unavailable"`). Agent stages include the resolved `goal` boolean so task logs preserve whether native Codex goal mode was active.
+`retry_mode` is optional. Values: `fresh` (first attempt or unsupported adapter), `continued` (resumed session), `fallback` (continuation attempted but unavailable). When `retry_mode` is `fallback`, an optional `fallback_reason` string is also included (for example, `"adapter_does_not_support_continuation"`, `"no_prior_session_id"`, or `"conversation_unavailable"`). Harness stages include the resolved `goal` boolean so task logs preserve whether native Codex goal mode was active.
 
 ### `agent_output` — Live Task Output
 
@@ -180,7 +177,7 @@ Client may send `ping` at any time. Server responds with `pong`.
 }
 ```
 
-The daemon forwards the same human-readable task diagnostics shown by standalone execution, including adapter lifecycle, tool, reply, terminal native-goal status and recovery messages. Repeated `active` native-goal updates are omitted from both daemon logging and forwarded output. `submit` consumes `agent_output` events without printing them; `attach` displays them, and `logs` exposes them as JSON. `level` preserves the original `debug`, `info`, `warning`, `error`, or `critical` destination for displayed agent output. Buffered events are replayed with the rest of the task history.
+The daemon forwards the same human-readable task diagnostics shown by standalone execution, including adapter lifecycle, tool, reply, terminal native-goal status and recovery messages. Repeated `active` native-goal updates are omitted from both daemon logging and forwarded output. `submit` consumes `agent_output` events without printing them; `attach` displays them, and `logs` exposes them as JSON. `level` preserves the original `debug`, `info`, `warning`, `error`, or `critical` destination for displayed harness output. Buffered events are replayed with the rest of the task history.
 
 ### `stage_complete` — Stage Finished
 
@@ -395,6 +392,17 @@ Note: `pong` is a connection-level keepalive response, not tied to any specific 
 
 ## Connection Lifecycle
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant D as Daemon
+    C->>D: run
+    D-->>C: run_accepted and stage events
+    C->>D: resume with task ID and last sequence
+    D-->>C: Replay retained events
+    D-->>C: Live stage events and run_complete
+```
+
 1. Client opens a WebSocket connection through the resolved Unix socket or explicit `ws://host:port` TCP endpoint; framing and messages are identical
 2. Server accepts connection; no authentication in v1
 3. Client sends a message (typically `run` or `resume`)
@@ -451,7 +459,7 @@ This suite is intended to run in local development and CI/review. It exercises t
 
 ```
 Client → Server:
-{ "type": "run", "prompt": "build auth feature", "config": "hpilot.yaml", "task_id": "abc" }
+{ "type": "run", "prompt": "build auth feature", "cwd": "/workspace/project", "config": "hpilot.yaml", "task_id": "abc" }
 
 Server → Client:
 { "type": "run_accepted", "task_id": "abc", "timestamp": "..." }

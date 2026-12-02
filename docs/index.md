@@ -1,65 +1,47 @@
----
-title: Harness Pilot Documentation
----
+# Harness Pilot documentation
 
-# Harness Pilot Documentation
+> **Audience: Users and contributors**
 
-> **Audience: All** — New and experienced users, operators, and contributors.
+Harness Pilot runs a pipeline in your project. A **stage** is one job, such as writing a plan, reviewing a change, or running tests. A **harness** is the coding tool that follows a stage’s prompt. The pipeline checks each result before choosing the next stage.
 
-This directory contains all user-facing and contributor-facing documentation for Harness Pilot. Each document declares its audience at the top (Users, Developers, or All).
+**New here?** Install the CLI, run the Plan stage, and open the plan it wrote. If you want to try the mechanics without a model account, use the mock harness. [Run your first pipeline](getting-started.md) · [Try the mock harness](harnesses/mock.md)
 
-## Web documentation site
+From a terminal, use `hpilot docs index` to read this guide with your installed version. Open a topic by name, for example `hpilot docs contracts`.
 
-These Markdown files are the canonical source for the public docs site built from the workspace `hpilot-docs/` project. Edit files here, then run `npm run sync` in `hpilot-docs/` to refresh the site. See `hpilot-docs/README.md` for local preview, build, and Cloudflare Workers deployment.
+## Work on a pipeline
 
-## New Users — Start Here
+| I want to… | Guide |
+| --- | --- |
+| Write the stages and try them in a small project | [Write a pipeline](pipeline-authoring.md) |
+| Look up a stage field, protect files, or keep an artifact | [Stage settings](pipelines/stages.md) |
+| Send review findings to the next stage or repeat a review | [Contracts and routing](pipelines/contracts.md) |
+| Run a test command or a script before each attempt | [Commands and hooks](pipelines/commands-and-hooks.md) |
+| Set credentials, choose a settings file, or configure the verifier | [Configuration](configuration.md) |
+| Change the harness or model on later visits to a stage | [Harness and model overrides](pipelines/runtime-overrides.md) |
 
-1. Read the [project README](https://github.com/crzidea/hpilot) for a high-level overview, installation, and quick start.
-2. Follow the [Getting Started](/getting-started.html) tutorial for a guided first run.
-3. If something goes wrong, check [Troubleshooting](/troubleshooting/index.html).
+## Run and inspect work
 
-## Architecture Overview
+| I want to… | Guide |
+| --- | --- |
+| Stop at a stage, resume work, or read a log | [Run a pipeline](operations/run-a-pipeline.md) |
+| Submit, follow, or cancel a task from another terminal | [Use the workspace daemon](operations/daemon.md) |
+| Process a directory of Markdown plans in order | [Submit a batch](operations/batch-submission.md) |
+| See time and token usage for earlier runs | [Read usage history](operations/usage.md) |
+| Connect an MCP client to a project | [Connect a workspace over MCP](operations/workspace-mcp.md) |
+| Set up Bash completion or upgrade the CLI | [Shell completion](operations/shell-completion.md) · [Updating Harness Pilot](updating.md) |
+| Diagnose an error during setup or a run | [Troubleshooting](troubleshooting/index.md) |
 
-For the repository layout and package structure, see [Development](/development.html). For component-specific runtime details:
+## Choose a harness
 
-- CLI commands, daemon usage, and skill management: [Runtime and Daemon — User Guide](/runtime-user.html)
-- Pipeline internals, adapter details, and generated artifacts: [Runtime and Daemon — Developer Reference](/runtime-internals.html)
-- Daemon WebSocket protocol and message schema: [WebSocket Protocol](/websocket-protocol.html)
-- Pipeline stages, contracts, and routing design: [Pipeline Authoring Guide](/pipeline-authoring.html)
-- [Testing](/testing.html) covers smoke tests and demos. The [testing reference](/testing-dev.html) covers developer fixtures.
+| Harness | What you need |
+| --- | --- |
+| [Claude Code](harnesses/claude.md) | The `claude` CLI and the credentials you normally use with Claude Code |
+| [Codex](harnesses/codex.md) | The `codex` CLI and a signed-in Codex environment |
+| [OpenCode](harnesses/opencode.md) | An OpenCode V2 CLI, a configured provider, and `uvx` |
+| [Cursor](harnesses/cursor.md) | A supported Cursor SDK platform and a Cursor API key in the active Harness Pilot settings file |
+| [Antigravity](harnesses/antigravity.md) | The `agy` CLI with ACP support and an Antigravity login |
+| [Mock](harnesses/mock.md) | A small test pipeline. The built-in mock supplies a fixed reply. |
 
-## User Guides
+## Contribute
 
-| Document | What it covers |
-|----------|---------------|
-| [Getting Started](/getting-started.html) | Step-by-step tutorial from install to first pipeline run |
-| [Configuration Reference](/configuration.html) | `hpilot.yaml`, `~/.hpilot/config.yaml`, global/verifier settings, and CLI commands |
-| [Stage Configuration Reference](/stage-configuration.html) | Per-stage model/effort overrides, contracts, goal mode, and runtime fields |
-| [Pipeline Authoring Guide](/pipeline-authoring.html) | Designing stages, contracts, routing, and stage prompts |
-| [Runtime and Daemon — User Guide](/runtime-user.html) | Daemon commands, client interaction, live stderr output, native session discovery, skill disable/restore, signals |
-| [Batch Submission](/batch-submit.html) | Directory-based `submit --path`, atomic readiness checks, and batch boundaries |
-| [OAuth-Protected Workspace MCP Server](/mcp-server.html) | OAuth 2.1 Streamable HTTP access to workspace file and command tools for remote clients |
-| [Updating](/updating.html) | Install, upgrade, and migration workflows |
-| [Shell Completions](/completions.html) | Bash tab completion setup and comparison |
-| [Local Usage Metrics](/usage-metrics.html) | Private task history, filters, grouping, and token coverage |
-| [Troubleshooting](/troubleshooting/index.html) | Common issues and resolutions |
-| [Testing](/testing.html) | Mock harness, demo pipelines, and Unix daemon checks |
-| [Claude Code Harness Guide](/agents/claude.html) | Claude Code adapter SDK configuration, autonomous operation, and permission enforcement |
-| [Cursor Harness Guide](/agents/cursor.html) | Cursor adapter configuration, SDK integration, and auth |
-| [OpenCode Harness Guide](/agents/opencode.html) | OpenCode adapter serve mode, configuration injection, and timeouts |
-| [Antigravity Harness Guide](/agents/antigravity.html) | Official `agy` CLI setup, authentication, permissions, and troubleshooting |
-| [Codex Harness Guide](/agents/codex.html) | Official SDK runtime, autonomous continuation, and Git-backed enforcement |
-
-## Developer Guides
-
-| Document | What it covers |
-|----------|---------------|
-| [Agent Architecture Reference](/agent-architecture.html) | Stage execution lifecycle, verifier gates, adapter overview, and stage fields |
-| [Runtime and Daemon — Developer Reference](/runtime-internals.html) | Pipeline lifecycle, adapter compatibility, generated artifacts |
-| [Native Session Verification Report](/native-session-verification.html) | Metadata-only evidence for native session persistence and discovery boundaries |
-| [OpenCode V2 Verification](/opencode-v2-verification.html) | Developer evidence and opt-in smoke tests |
-| [Testing Reference](/testing-dev.html) | Unit tests, the mock API server, and daemon fixtures |
-| [Updating — Developer Reference](/updating-dev.html) | Repo update and release publishing |
-| [Development](/development.html) | Repository layout, local setup, tests, and release workflow |
-| [Adding an Adapter](/contributing/adding-an-adapter.html) | Maintainer contract for new harness adapters |
-| [WebSocket Protocol](/websocket-protocol.html) | Daemon message schema, connection lifecycle, chunking |
+Set up a checkout, run the tests, and find the code that owns a feature. The contributor guide also links to the WebSocket protocol, adapter authoring instructions, and dated verification reports. [Contribute to Harness Pilot](contributing/index.md)

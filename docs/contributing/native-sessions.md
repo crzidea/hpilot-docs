@@ -1,8 +1,4 @@
----
-title: Native Session Verification Report
----
-
-# Native Session Verification Report
+# Native session verification
 
 > **Audience: Developers** — Reviewers evaluating historical native harness persistence evidence and November 2026 OpenCode V2 and Antigravity ACP checks.
 
@@ -19,7 +15,7 @@ This report intentionally contains only session identifiers, native surfaces, bo
 | Antigravity ACP 1.5.17 (2026-11-25) | `3b5db715-c7e5-412f-b57d-1973cfd5c6c5` | Session and assistant history survived shutdown of the first ACP process | A new `agy acp` process returned the exact ID in a workspace-filtered `session/list`. `session/load` replayed the original marker and a follow-up prompt recalled it. |
 | Antigravity ACP adapter and standalone CLI (2026-11-25) | `a6c32b90-76b1-4f79-b2db-046be944711c` | The adapter reopened its exact native session in a new ACP process, recalled the saved marker, and recorded usage | Standalone `agy --conversation <id> -p ...` recalled the same marker. The passive terminal UI check did not display it within 12 seconds. |
 
-The [OpenCode report](/opencode-v2-verification.html) records real-provider, controlled protocol, and explicit CLI resume checks. Claude and Cursor support exact-ID access in the tested configurations. Their listing limitations are recorded above. The mock harness has no native history.
+The [OpenCode report](opencode-verification.md) records real-provider, controlled protocol, and explicit CLI resume checks. Claude and Cursor support exact-ID access in the tested configurations. Their listing limitations are recorded above. The mock harness has no native history.
 
 ## Reproduce the authenticated Antigravity adapter check
 

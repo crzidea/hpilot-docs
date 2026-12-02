@@ -19,15 +19,15 @@ Run `npm run sync` after changing canonical docs and commit the refreshed `docs/
 
 ## Documentation Source
 
-- Use Harness Pilot in titles, navigation, and prose. Write `hpilot` when showing the CLI command.
+- Use Harness Pilot in titles, navigation, and prose. Write `hpilot` when showing the CLI command. Use harness for the coding tool and adapter for its integration in Harness Pilot.
 - Edit Markdown only in `../hpilot/docs/`.
 - Never edit generated files under `hpilot-docs/docs/`; they are overwritten by `npm run sync`, then committed for isolated deployments.
-- When adding or renaming pages under `hpilot/docs/`, update navigation in `.vitepress/config.mjs` so the sidebar and top nav stay complete.
+- When adding or renaming pages under `hpilot/docs/`, update navigation in `.vitepress/config.mjs` and record moved URLs in `public/_redirects`.
 
 ## Documentation
 
 - `README.md` covers first-run setup, the sync workflow, link rewriting, Wrangler deployment, and the production domains.
-- `scripts/sync-docs.js`: Copies source docs, removes stale copies, rewrites cross-repo links, and copies `public/` assets into the site tree.
+- `scripts/sync-docs.js`: Copies source docs, removes stale copies, and rewrites links to Markdown outside the source docs. VitePress includes site-owned assets from `public/` in the build output.
 
 ## Rules
 

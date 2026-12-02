@@ -1,29 +1,15 @@
----
-title: Troubleshooting Index
----
+# Troubleshooting
 
-# Troubleshooting Index
+> **Audience: Users**
 
-> **Audience: Users** — Pipeline operators encountering issues.
+Start with the symptom you can see. For a failed run, capture the last stage name and its message before starting another run, which replaces the run logs.
 
-This section provides troubleshooting guides for Harness Pilot. Choose a category below to find solutions to common issues:
+| Symptom | Where to look |
+| --- | --- |
+| The shell cannot find `hpilot`, credentials are missing, or `doctor` reports a problem | [Installation and sign-in](installation.md) |
+| A stage fails, retries keep starting fresh, a contract is rejected, or `validate` finds an invalid route | [Pipeline failures](execution.md) |
+| `status` cannot reach the daemon, a connection drops, or a batch leaves plans pending | [Daemon and batch problems](daemon.md) |
+| An MCP client cannot connect, get a token, or read a file | [Diagnose an MCP connection](../operations/workspace-mcp.md#diagnose-a-connection) |
+| One coding tool fails to launch or resume a session | [Find your harness](../index.md#choose-a-harness) |
 
-## Troubleshooting Categories
-
-- **[Installation and Setup](/troubleshooting/installation.html)** Issues with installation (`command not found`), verifier configuration, credentials, Cursor adapter preflight (`cursor-sdk` import and `harnesses.cursor.api_key`), and usage reporting.
-
-- **[Pipeline Execution](/troubleshooting/execution.html)** Issues with active locks, general pipeline runs, write-protection (`read_only_paths`), pipeline errors, configuration validation, and encoding/locale.
-
-- **[Daemon Mode](/troubleshooting/daemon.html)** Issues with the daemon serve, process cleanup, and batch submissions.
-
----
-
-## Harness-Specific Guides and Troubleshooting
-
-If you are encountering issues specific to a harness or SDK, refer to its dedicated guide:
-
-- **[Claude Code Harness Guide](/agents/claude.html)**
-- **[Cursor Harness Guide](/agents/cursor.html)**
-- **[OpenCode Harness Guide](/agents/opencode.html)**
-- **[Antigravity Harness Guide](/agents/antigravity.html)** Missing or old `agy`, interactive login, ACP initialization or turn failures, retry continuation, and cancellation.
-- **[Codex Harness Guide](/agents/codex.html)**
+Use `hpilot validate --show-guidance` to inspect a pipeline before running it. Use `hpilot doctor` for harness and verifier readiness. To find the result, retries, and tool output for a completed attempt, see [Read the run logs](../operations/run-a-pipeline.md#read-the-run-logs).

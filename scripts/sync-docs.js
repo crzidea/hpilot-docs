@@ -33,23 +33,22 @@ function readdirRecursive(dir) {
   return results;
 }
 
-function rewriteLinks(content, filePath) {
-  content = content.replace(
-    /\[([^\]]*)\]\(\.\.\/README\.md\)/g,
-    "[$1](https://github.com/crzidea/hpilot)"
-  );
-
-  content = content.replace(
-    /\[([^\]]*)\]\((?!http)([^)]+\.md)\)/g,
-    (match, text, href) => {
+// VitePress resolves documentation links, including relative paths and heading fragments.
+// Links to repository files outside docs need a published destination.
+function rewriteRepositoryLinks(content, filePath) {
+  return content.replace(
+    /\]\(([^()\s:#?]+\.md)(#[^)\s]*)?\)/g,
+    (match, href, fragment = "") => {
       const resolved = path.resolve(path.dirname(filePath), href);
-      const relFromRoot = path.relative(SOURCE, resolved).replace(/\\/g, "/");
-      const vpressHref = "/" + relFromRoot.replace(/\.md$/, ".html");
-      return `[${text}](${vpressHref})`;
+      const fromDocs = path.relative(SOURCE, resolved);
+      if (!fromDocs.startsWith(".." + path.sep)) return match;
+      const fromRepo = path.relative(path.dirname(SOURCE), resolved).split(path.sep).join("/");
+      const url = fromRepo === "README.md"
+        ? "https://github.com/crzidea/hpilot"
+        : "https://github.com/crzidea/hpilot/blob/main/" + fromRepo;
+      return `](${url}${fragment})`;
     }
   );
-
-  return content;
 }
 
 const existingFiles = fs.existsSync(DEST)
@@ -94,18 +93,8 @@ for (const srcFile of sourceFiles) {
   }
 
   if (srcFile.endsWith(".md")) {
-    let content = fs.readFileSync(srcFile, "utf8");
-    content = rewriteLinks(content, srcFile);
-
-    const hasFrontmatter = content.startsWith("---");
-
-    if (!hasFrontmatter) {
-      const titleMatch = content.match(/^#\s+(.+)$/m);
-      const title = titleMatch ? titleMatch[1] : path.basename(srcFile, ".md");
-      content = `---\ntitle: ${title}\n---\n\n${content}`;
-    }
-
-    fs.writeFileSync(destFile, content);
+    const content = fs.readFileSync(srcFile, "utf8");
+    fs.writeFileSync(destFile, rewriteRepositoryLinks(content, srcFile));
   } else {
     fs.writeFileSync(destFile, fs.readFileSync(srcFile));
   }

@@ -1,18 +1,16 @@
----
-title: Testing Reference
----
-
-# Testing Reference
+# Test Harness Pilot
 
 > **Audience: Developers** — Contributors modifying or testing the Harness Pilot codebase.
 
 This guide covers the test suite, end-to-end smoke tests, the mock LLM API server, and Unix daemon fixtures.
 
----
 
-## Unit Test Files
+## Run the tests
 
-Key unit test files in `tests/unit/` include:
+Use `uv run pytest` for the default suite or `uv run pytest --cov` for coverage. To try a scaffold by hand, `scripts/e2e-demo-simple-project.sh` creates an isolated workspace and prints the next commands.
+
+Useful starting points in `tests/unit/` include:
+
 - `test_config_parsing.py` — Configuration loading and validation
 - `test_cli_commands.py` — CLI command dispatch and behavior
 - `test_pipeline_stage_execution.py` — Pipeline stage execution
@@ -32,14 +30,13 @@ uv run pytest tests/integration/test_serve_mcp_reliability.py --run-integration
 
 The combined regression uses synchronized barriers rather than sleeps to hold a file worker while daemon traffic, a durable write, a submit disconnect/resume, and persistent diagnostic correlation proceed on the shared loop. It also asserts one server-side modifying-tool start so ambiguous transport loss never causes an automatic write retry.
 
----
 
 ## Smoke Tests
 
 For a dedicated verify-stage smoke test that runs from `Review Plan` through `Verify` using a minimal feature prompt and the bundled mock LLM API (target runtime: under 90 seconds):
 
 ```bash
-scripts/e2e-verify-smoke.sh [--harness claude]
+scripts/e2e-verify-smoke.sh
 ```
 
 This is the preferred CI smoke test for exercising Harness Pilot's verify-stage contract and routing infrastructure.
@@ -47,11 +44,10 @@ This is the preferred CI smoke test for exercising Harness Pilot's verify-stage 
 - Pass `--harness claude` to exercise the Claude Code adapter path with all LLM calls still routed through the mock API server.
 - Creates a fresh workspace under `.tmp/e2e-verify/` and points the verifier to the mock API (does not touch `~/.hpilot/config.yaml`).
 - Starts the bundled mock LLM API server (`scripts/.e2e_mock_llm_api.py`) in allow mode.
-- Runs the final five simple scaffold stages (Review Plan → Implement → Review Code → Review Docs → Verify).
+- Runs five simple scaffold stages (Review Plan → Implement → Review Code → Review Docs → Verify).
 - Skips Plan because the required planning artifacts are pre-written.
 - Asserts artifact presence, Verify contract, and minimal generated-code footprint.
 
----
 
 ## Mock API Server
 
@@ -70,8 +66,8 @@ python3 scripts/.e2e_mock_llm_api.py \
 ```
 
 The server prints its URL to stdout on startup. Point the verifier at that URL and use any string as the API key.
-- The mock server's `--hook-mode allow` flag causes all verifier calls to return `approve`; use `--hook-mode block` for `block` decisions. This flag controls mock verifier responses and is unrelated to Harness Pilot's removed agent-hook runtime.
-- Stage-agent calls are routed by stage name extracted from the prompt. Provide a JSON config file mapping stage names to response strings.
+- The mock server's `--hook-mode allow` flag causes all verifier calls to return `approve`; use `--hook-mode block` for `block` decisions. This flag controls mock verifier responses in the test fixture.
+- Harness calls are routed by stage name extracted from the prompt. Provide a JSON config file mapping stage names to response strings.
 
 Example config JSON:
 ```json
@@ -95,7 +91,6 @@ Example config JSON:
 ```
 The top-level entries cover all harnesses; the `"claude"` section overrides specific stage responses for Claude Code tool prompts.
 
----
 
 ## Unix daemon review fixtures
 
@@ -108,3 +103,20 @@ Stop a fixture with `scripts/unix-daemon-review-fixture.sh stop BASE a`. Simulat
 Use `scripts/unix-daemon-review-fixture.sh cleanup BASE` only after all fixture-owned daemons have stopped. Cleanup consults each recorded child handle and removes only the supplied disposable base. Never point the fixture at a live project, signal PID 1 or PID 2, scan and signal Harness Pilot processes, or delete `.hpilot/daemon.lock`.
 
 Focused lifecycle regressions in `tests/unit/test_unix_socket_lifecycle.py` and `tests/unit/test_unix_daemon_transport.py` cover replacement sockets during failed startup, cleanup errors releasing endpoint locks, symlinked default runtime directories, and coordinated teardown after either listener fails. These tests use disposable paths and in-process fault injection.
+
+## Cleaning historic test rows
+
+Repository checkouts include a conservative maintenance script for rows written by older test suites:
+
+```bash
+python3 scripts/prune-usage-test-rows.py
+python3 scripts/prune-usage-test-rows.py --apply
+```
+
+- the first command is always a dry run
+- `--apply` deletes only the reviewed candidate set
+- default candidates are pytest temporary workspaces, exact `/tmp`, and `/custom/workspace`
+- other workspaces are reported and retained
+- `--extra-pattern` explicitly opts another workspace glob into deletion
+
+The `scripts/e2e-*.sh` helpers run outside pytest. Set `HPILOT_USAGE_DB` before running them when their history should be isolated.

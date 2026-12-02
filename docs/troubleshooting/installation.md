@@ -1,85 +1,34 @@
----
-title: Installation and Setup Troubleshooting
----
+# Installation and sign-in
 
-# Installation and Setup Troubleshooting
+> **Audience: Users**
 
-> **Audience: Users** — Pipeline operators experiencing installation or configuration issues.
+## The shell cannot find hpilot
 
----
-
-## Installation and Setup
-
-### `hpilot: command not found`
-
-`uv` did not install the tool onto your PATH, or your shell has not reloaded.
+Check where `uv` puts its tool executables, then check whether that directory is on your shell’s `PATH`.
 
 ```bash
-# Confirm uv's tool bin directory is on PATH
-echo $PATH | grep -q "\.local/bin" || echo 'Add export PATH="$HOME/.local/bin:$PATH" to your shell profile'
-
-# Reinstall and verify
-uv tool install hpilot
-hpilot --version
+uv tool dir --bin
+uv tool list
 ```
 
----
+If Harness Pilot is missing, install it with `uv tool install hpilot`. Use `uv tool update-shell` if the tool directory is missing from `PATH`. Open a new terminal and run `hpilot --version`.
 
-## Verifier and Credentials
+## Doctor reports a blocked verifier
 
-### `Doctor: verifier blocked`
+Check the active settings file. A workspace-local `.hpilot/config.yaml` replaces `~/.hpilot/config.yaml`. Add `llm.api_key`, the endpoint’s `llm.base_url`, and a supported `llm.model` in that file. Edit the existing file so other settings are preserved. [Verifier settings](../configuration.md#verifier)
 
-`~/.hpilot/config.yaml` is missing or the `llm.api_key` field is absent. This does not prevent `hpilot serve` from starting, but a submitted or standalone task fails preflight when its effective slice contains a non-contract agent stage. The daemon continues accepting other tasks after such a failure. Contract-only and command-only slices can run without `llm.api_key`.
+A stage with a contract checks its result locally. If every selected stage has a contract or runs a command, you can run that workflow with no verifier key. `doctor` still reports the verifier’s readiness separately.
 
-```bash
-mkdir -p ~/.hpilot
-cat > ~/.hpilot/config.yaml <<'EOF'
-harness: claude
-llm:
-  api_key: sk-your-key-here
-EOF
-chmod 600 ~/.hpilot/config.yaml
-```
+## Doctor reports that the verifier needs attention
 
-### `Doctor: verifier needs attention`
+Read the status and remediation in the message. An unauthorized response points to an invalid or expired key. A forbidden response can mean the account lacks access to the selected model. For a timeout or endpoint error, check the configured base URL and whether the service is reachable from the machine running Harness Pilot.
 
-The API key is present but the remote endpoint rejected it (401 Unauthorized).
+## The coding harness cannot start or sign in
 
-- Check that `llm.api_key` is valid and has not expired.
-- If using a custom `base_url`, confirm the endpoint is reachable: `curl -I "$BASE_URL/models" -H "Authorization: Bearer $API_KEY"`.
+Look for the `Doctor: harness` line. The login or key for the coding harness is separate from the verifier configuration. Use the setup guide for the harness named in the error. [Choose a harness](../index.md#choose-a-harness)
 
----
+For Cursor, a normal supported installation includes the SDK and bridge. If the key is missing, set `harnesses.cursor.api_key` in the active settings file. For Claude, Codex, OpenCode, or Antigravity, check that the required CLI is available to the process that runs the pipeline.
 
-## Cursor Adapter Preflight
+## Usage reporting emits a warning
 
-When Cursor is selected globally or for an effective stage, `hpilot doctor` checks the SDK import and `harnesses.cursor.api_key` in the active config.
-
-### `Doctor: adapter 'cursor' blocked` — SDK missing
-
-Install Harness Pilot with synchronized dependencies, or install the minimum SDK version in the same Python environment:
-
-```bash
-pip install "cursor-sdk>=1.0.24"
-hpilot doctor
-```
-
-The platform wheel bundles its own bridge launcher, so a missing `cursor-sdk-bridge` on `PATH` does not block Cursor.
-
-### `Doctor: adapter 'cursor' blocked` — API key missing
-
-Add the key under `harnesses.cursor.api_key` in the active home or workspace-local config. `CURSOR_API_KEY` is not used as a fallback.
-
----
-
-## Usage Reporting
-
-### WARNING: "Usage reporting request failed"
-
-When `usage_reporting.enabled` is true, Harness Pilot sends one best-effort document per completed stage to Elasticsearch. Network errors, invalid credentials, or a missing `endpoint` produce warnings but never fail the pipeline stage.
-
-- Confirm `usage_reporting.endpoint` and `index` match your cluster.
-- Verify `api_key` can index into the configured index.
-- Check stderr or `.hpilot/logs/` for the warning; credentials are not logged.
-- Reporting requires `httpx`; if it is not installed, a warning is logged and reporting is skipped.
-
-See [Configuration Reference — Usage Reporting](../configuration.md#usage-reporting) for setup.
+A failed Elasticsearch request produces a warning and the stage continues. Check `usage_reporting.endpoint`, the target index, and the key’s permission to write to it. The optional remote reporter and the local usage database operate independently. [Usage reporting](../configuration.md#usage-reporting)

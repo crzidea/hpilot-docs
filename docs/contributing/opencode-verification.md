@@ -1,8 +1,4 @@
----
-title: OpenCode V2 Verification
----
-
-# OpenCode V2 Verification
+# OpenCode V2 verification
 
 > **Audience: Developers** — Maintainers reproducing the V2 acceptance checks and reviewing evidence.
 

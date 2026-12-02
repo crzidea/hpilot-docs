@@ -1,108 +1,8 @@
----
-title: OAuth-Protected Workspace MCP Server
----
+# Workspace MCP protocol
 
-# OAuth-Protected Workspace MCP Server
+> **Audience: Developers** — Contributors and integrators working on the workspace MCP service.
 
-> **Audience: Users** — Developers exposing a Harness Pilot workspace to ChatGPT, Gemini Spark, or another remote MCP client.
-
-Harness Pilot can optionally expose one OAuth 2.1-protected Streamable HTTP MCP endpoint that combines the installed `mcp-yieldshell` execution tools with workspace-scoped file tools. The endpoint is disabled unless `--mcp` is supplied.
-
-Closing a client session leaves shell and file tools available to other clients and later connections. Shared execution resources are shut down when the MCP server stops.
-
-## Security warning
-
-The endpoint grants command execution and file modification. Bind Harness Pilot to loopback behind a trusted HTTPS reverse proxy or secure tunnel, configure a high-entropy client secret, and give the client credentials only to services you trust.
-
-The configured OAuth client is auto-approved. Harness Pilot does not show a browser consent page or identify an individual workspace owner. Anyone who has both the client ID and secret can complete OAuth and obtain workspace access.
-
-The file provider confines file operations to the process working directory, but shell commands are not constrained by that file boundary. A command can read or modify anything available to the process, including mounted home-directory content or additional mounts.
-
-## Configure the OAuth client
-
-Choose a stable client ID and generate a high-entropy client secret:
-
-```bash
-openssl rand -hex 32
-```
-
-Store both values only in the protected home config:
-
-```yaml
-# ~/.hpilot/config.yaml
-mcp:
-  client_id: hpilot-workspace
-  client_secret: paste-the-generated-secret-here
-```
-
-Harness Pilot reads OAuth credentials only from `~/.hpilot/config.yaml`. Configure both values in that file.
-
-If either value is empty or missing, `hpilot serve --mcp` reports the missing setting before it opens a listener.
-
-## Start the server
-
-For a local client:
-
-```bash
-hpilot serve --mcp
-```
-
-For ChatGPT or Gemini Spark, publish the listener through HTTPS and tell Harness Pilot its exact external MCP URL:
-
-```bash
-hpilot serve --mcp \
-  --mcp-host 127.0.0.1 \
-  --mcp-port 8766 \
-  --mcp-public-url https://workspace.example.com/mcp
-```
-
-```mermaid
-sequenceDiagram
-    participant C as ChatGPT or Gemini
-    participant P as HTTPS proxy or tunnel
-    participant V as Harness Pilot
-    C->>P: Discover protected resource and OAuth metadata
-    P->>V: GET /authorize with client ID and S256 challenge
-    V-->>C: Immediate redirect with authorization code
-    C->>V: POST /token with client ID, client secret, code, and verifier
-    V-->>C: Short-lived access token and rotating refresh token
-    C->>V: POST /mcp with OAuth bearer access token
-    V-->>C: Initialize, list tools, and run calls
-```
-
-There is no Harness Pilot HTML authorization page. Supplying the configured client credentials to the MCP client is the approval decision.
-
-### Options
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `--mcp` | disabled | Enable the OAuth-protected MCP listener. |
-| `--mcp-host HOST` | `127.0.0.1` with a Unix daemon; effective daemon host with TCP | Address on which the independent MCP HTTP listener binds. |
-| `--mcp-port PORT` | `8766` | TCP port for the MCP listener. |
-| `--mcp-public-url URL` | derived local `http://HOST:PORT/mcp` URL | Canonical URL used for OAuth issuer, audience, discovery, redirects, and proxy host allowlisting; required unless the MCP host is `localhost` or `127.0.0.1`, and otherwise must be an externally reachable HTTPS URL ending in `/mcp`. |
-| `--mcp-allowed-origin ORIGIN` | built-in local and public URL origins | Add an allowed browser Origin; repeat the option for multiple origins. |
-
-MCP options without `--mcp` are rejected. In Unix daemon mode an omitted `--mcp-host` is always `127.0.0.1`; in TCP daemon mode it inherits the effective daemon host. MCP remains a separate HTTP listener and never enables a daemon TCP listener. The default bind posture is loopback. The MCP SDK permits a local HTTP OAuth issuer only for `localhost` and `127.0.0.1`; any other inherited or explicit host, including another loopback address, requires `--mcp-public-url` with an externally reachable HTTPS URL. A public URL must not contain credentials, whitespace, a query, or a fragment.
-
-### Startup output
-
-With MCP enabled, startup reports the internal listener, canonical OAuth resource URL, and authentication mode without printing either client credential:
-
-```text
-Daemon listening on unix:///workspace/project/.hpilot/run/daemon.sock
-MCP listening on http://127.0.0.1:8766/mcp
-MCP OAuth resource URL: https://workspace.example.com/mcp
-MCP OAuth 2.1 authentication is required.
-```
-
-Check local liveness without authentication:
-
-```bash
-curl -fsS http://127.0.0.1:8766/healthz
-# {"status":"ok"}
-```
-
-If the workspace root is the home directory or a filesystem root, startup prints an additional warning because the file boundary then protects little. Start from a project directory instead. If either the WebSocket or MCP listener cannot bind, startup fails rather than leaving a WebSocket-only daemon running; an unexpected runtime failure in either listener triggers coordinated teardown of both. Without `--mcp`, no MCP listener is created and the WebSocket daemon behaves as before.
+The daemon can run an independent Streamable HTTP listener with a fixed OAuth client. For credentials, listener flags, and proxy setup, see [Connect a workspace over MCP](../operations/workspace-mcp.md).
 
 ## OAuth endpoints and lifecycle
 
@@ -124,43 +24,6 @@ Access tokens expire after one hour. Clients requesting `offline_access` receive
 
 Changing the client ID or secret invalidates existing access and refresh tokens. Update the client configuration in ChatGPT or Gemini Spark and reconnect after rotation.
 
-## Network deployment
-
-Harness Pilot does not create firewall rules, public URLs, tunnels, or TLS certificates. A remote client must reach every OAuth and MCP endpoint through the same trusted HTTPS reverse proxy or secure tunnel.
-
-```mermaid
-flowchart LR
-    C[Remote MCP client] -->|HTTPS: discovery, OAuth, and MCP| P[Reverse proxy or secure tunnel]
-    P -->|HTTP on trusted local hop| V[Harness Pilot on port 8766]
-    V --> W[Workspace file tools]
-    V --> S[Yieldshell command tools]
-```
-
-Forward `/.well-known/*`, `/authorize`, `/token`, `/mcp`, and `/healthz` to the Harness Pilot listener. Preserve the external `Host` header or rewrite it to the bound host; Harness Pilot allows both the configured public host and local bind hosts. Forward `Authorization` unchanged. Do not cache authorization, token, or MCP responses.
-
-Binding to a non-loopback address makes the listener reachable on the selected network interface. It does not authenticate the network or provision TLS. Prefer loopback binding when the proxy runs on the same host.
-
-## What to enter in ChatGPT and Gemini Spark
-
-Use the exact same pair from `~/.hpilot/config.yaml` in either client:
-
-| Client field | Value |
-| --- | --- |
-| MCP server URL | `https://workspace.example.com/mcp`, matching `--mcp-public-url` exactly |
-| Client ID | The exact `mcp.client_id` value, such as `hpilot-workspace` |
-| Client secret | The exact `mcp.client_secret` value generated above |
-| Authorization URL, if requested | `https://workspace.example.com/authorize` |
-| Token URL, if requested | `https://workspace.example.com/token` |
-| Scopes, if requested | `workspace offline_access` |
-| Token authentication method, if requested | Client secret in POST body (`client_secret_post`) |
-| PKCE, if requested | Enabled, S256 |
-
-For ChatGPT, choose predefined or manual OAuth credentials rather than dynamic client registration. Enter the MCP URL and the configured client ID and secret. ChatGPT can discover the authorization and token URLs from Harness Pilot's metadata.
-
-For Gemini Spark, open **Advanced features** when adding the custom app and enter the configured client ID and secret. The URL-only flow is for servers that support dynamic client registration; Harness Pilot intentionally does not.
-
-If either product retains metadata or credentials from an older connection, delete that connection and create it again.
-
 ## Endpoint and tools
 
 Register the single Streamable HTTP URL ending in `/mcp`; the deprecated HTTP-plus-SSE compatibility endpoint is not enabled. Initialization identifies the server as `hpilot-workspace` and reports the running Harness Pilot version.
@@ -181,7 +44,7 @@ Use yieldshell for file discovery and content search, `file_read` for an already
 
 ```mermaid
 flowchart TD
-    A[Agent needs filesystem access] --> B{Operation}
+    A[MCP client requests file access] --> B{Operation}
     B -->|Discover paths or search content| C[yieldshell_execute with side_effects NONE]
     B -->|Read known file or range| D[file_read]
     B -->|Create or replace file| E[file_write]
@@ -213,20 +76,6 @@ Every file path is normalized, resolved through intermediate and final symlinks,
 Writes use a temporary file in the target directory followed by an atomic replacement where the filesystem supports it. File errors returned to clients do not expose host filesystem paths or Python tracebacks.
 
 Yieldshell commands default to the workspace root, and a requested command working directory must remain within that root, but the shell itself can still use absolute paths or mounted resources outside it. The file boundary therefore applies only to file tools; use a separate project directory and avoid running from your home directory.
-
-## Health, authentication, and errors
-
-`GET /healthz` is unauthenticated and returns only basic liveness. It does not list tools, workspace paths, configuration, or credentials. The default maximum MCP request body is 4 MiB and is not a CLI option.
-
-- `401 Unauthorized` from `/mcp` means the OAuth access token is missing, expired, malformed, or issued for another public URL; follow the `WWW-Authenticate` metadata link and reconnect.
-- `401 Unauthorized` from `/token` usually means the client ID or client secret is invalid.
-- `403 Forbidden` means a supplied browser `Origin` is not on the configured allowlist.
-- `421 Misdirected Request` means the HTTP `Host` header matches neither the bound listener nor `--mcp-public-url`.
-- `400 Bad Request` from an OAuth endpoint usually means a redirect URI, scope, PKCE value, resource, code, or refresh token is invalid.
-- `400 Bad Request` or `415 Unsupported Media Type` from `/mcp` commonly means invalid MCP JSON or `Content-Type`.
-- `413 Request Entity Too Large` means the configured maximum request body size was exceeded.
-
-Authentication failures are rate-limited in persistent structured logs written to `.hpilot/logs/services/mcp.jsonl`. Tool output, OAuth tokens, and client secrets are not recorded by request logging.
 
 ## MCP request metadata diagnostics
 
@@ -284,17 +133,3 @@ Logging sanitizes recorded arguments without changing the MCP request or its res
 - Other scalar fields, including `command` and `path`, remain visible; logging does not inspect secret-like text embedded in those strings.
 
 The logger catches failures in sanitization, rendering, and log writing so an observability problem cannot change, stall, or replace the MCP tool call. `--quiet` suppresses the human-readable stderr block but does not disable the structured JSONL records.
-
-## Troubleshooting checklist
-
-1. Confirm both `mcp.client_id` and `mcp.client_secret` are non-empty in `~/.hpilot/config.yaml`.
-2. Confirm the client contains the exact same ID and secret; do not use the old `mcp.token` value as a bearer token.
-3. Confirm `--mcp-public-url` exactly matches the externally reachable HTTPS URL entered in the client, including `/mcp`.
-4. Confirm the proxy forwards every OAuth discovery and flow endpoint, not only `/mcp`.
-5. Fetch `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server` through the public hostname and verify that every returned URL uses that same public origin.
-6. Confirm the client requests `workspace offline_access`, uses S256 PKCE, and authenticates the token request with `client_secret_post`.
-7. For Gemini Spark, use **Advanced features** and enter the credentials instead of relying on URL-only dynamic registration.
-8. Relink the client after rotating credentials or changing the public URL.
-9. Check allowed `Host` and `Origin` values, proxy caching, and listener port conflicts.
-10. If file access is rejected, check the effective process working directory and remember that extra mounts are not automatically file-provider roots.
-11. If the client reports an unknown tool, reconnect to refresh `tools/list`; the file surface is exactly `file_read`, `file_write`, and `file_edit` plus the `yieldshell_` registry and discovery/search now use `yieldshell_execute` as described above.

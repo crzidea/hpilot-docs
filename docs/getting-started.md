@@ -1,252 +1,74 @@
----
-title: Getting Started with Harness Pilot
----
+# Run your first pipeline
 
-# Getting Started with Harness Pilot
+> **Audience: Users**
 
-> **Audience: Users** — New users installing and running their first pipeline.
+By the end of this guide, you’ll have a plan you can read before the harness starts changing your application. You’ll need Python 3.11 or newer, `uv`, Git, and a coding harness you can already use. To try a pipeline without a model account, follow the [mock harness walkthrough](harnesses/mock.md).
 
-This guide takes you from installation to your first autonomous pipeline run in five minutes.
-
----
-
-## 1. Install Harness Pilot
-
-You need Python 3.11+ and `uv`:
+## Install the CLI
 
 ```bash
 uv tool install hpilot
 hpilot --version
 ```
 
-If you prefer a local editable install for development:
+If you’re moving a project from Cybervisor, preview the import before running `hpilot init`. [Import from Cybervisor](updating.md#import-from-cybervisor)
 
-```bash
-uv tool install -e . --force
-hpilot --version
-```
+## Create the pipeline
 
----
-
-## 2. Choose Your Harness
-
-Set the default harness. Options are `claude`, `codex`, `opencode`, `cursor`, `antigravity`, or `mock`:
-
-```bash
-hpilot use claude
-```
-
-For OpenCode, install a current V2 CLI and `uvx`, configure provider authentication in OpenCode, then run `hpilot use opencode`. Model overrides use `provider/model#variant`; effort must be an advertised variant of that model. See the [OpenCode setup guide](/agents/opencode.html) for capability checks and native history commands. No exact OpenCode release is pinned.
-
-For CI or local testing without API keys, use `mock`:
-
-```bash
-hpilot use mock
-```
-
----
-
-## 3. Configure Verifier Credentials for Non-Contract Tasks
-
-The `llm` section may be omitted when starting `hpilot serve`, and the daemon remains running when a task lacks required verifier credentials. Configure `llm.api_key` before submitting or directly running any effective non-contract agent stage; otherwise that task fails preflight. Contract-only and command-only slices do not require this key. The selected harness may still need separate credentials because `llm.api_key` configures only the verifier, not the coding runtime.
-
-```bash
-mkdir -p ~/.hpilot
-cat > ~/.hpilot/config.yaml <<'EOF'
-harness: claude
-llm:
-  api_key: your-api-key
-  # Optional:
-  # base_url: https://api.openai.com/v1
-  # model: gpt-4o
-EOF
-chmod 600 ~/.hpilot/config.yaml
-```
-
-When configured, verify connectivity:
-
-```bash
-hpilot doctor
-```
-
-### Runtime Defaults and Per-Stage Overrides
-
-Set the global harness and optional effort default, then group stage-specific changes under `stage_overrides`:
-
-```yaml
-harness: claude
-model_effort: medium
-llm:
-  api_key: your-api-key # Required when the effective task includes a non-contract agent stage
-
-stage_overrides:
-  Plan:
-    harness: codex
-    model: gpt-5.6
-    effort: xhigh
-  Review Code:
-    model: openai/gpt-5.6-mini
-    iterations:
-      2:
-        model: openai/gpt-5.6-codex
-      4:
-        model: openai/gpt-5.6-pro
-        effort: high
-```
-
-Each override may set `harness`, `model`, `effort`, `goal`, any subset, or nothing. The optional `iterations` mapping applies cumulative field changes starting at positive integer stage visits; retries keep their current visit, while the active config still reloads before each attempt. The example uses mini/medium at iteration 1, codex/medium at iterations 2–3, and pro/high from iteration 4. `goal: true` is a Codex-only version-qualified opt-in that keeps automatic turns as one logical operation; see [Configuration Reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for strict syntax, inheritance, adapter switching, diagnostics, validation, `hpilot use` preservation, and migration, and the [Codex Harness Guide](agents/codex.md#native-persisted-goals) for goal setup and limits.
-
----
-
-## 4. Initialize a Project
-
-Inside your project repository:
+Open a terminal in a Git project you can experiment with. Run the following there.
 
 ```bash
 hpilot init
+hpilot validate
 ```
 
-`hpilot init` detects your environment:
+Open the new `hpilot.yaml`. Its `stages` list describes what each stage will do and which files each stage can clean up. The simple template starts at Plan and ends at Commit. Review stages can send work back for another pass.
 
-- If `.specify/` exists, it installs the **speckit** scaffold — a 10-stage pipeline integrated with speckit workflows (specification discovery, plan/task management, and structured review loops).
-- Otherwise, it installs the **simple** scaffold — a 6-stage standalone pipeline (Plan, Review Plan, Implement, Review Code, Review Docs, Verify) that writes artifacts directly to `.hpilot/artifacts/` without speckit dependencies.
-
-Both create a `hpilot.yaml` with the full pipeline configuration.
-
-### The `mock` Harness
-
-The `mock` harness (`hpilot use mock`) requires no external binary or API key. It returns a canned success response for every stage, making it useful for CI testing, pipeline structure validation, and development without real model access.
-
-### The `cursor` Harness
-
-The `cursor` harness uses the `cursor-sdk>=1.0.24` Python package, included as a Harness Pilot dependency. The platform wheel bundles its own bridge launcher, so no `cursor-sdk-bridge` binary needs to be on `PATH`. Configure authentication only through the active Harness Pilot config:
-
-```yaml
-harness: cursor
-harnesses:
-  cursor:
-    api_key: your-cursor-api-key
+```mermaid
+flowchart LR
+    P[Plan] --> RP[Review Plan] --> I[Implement] --> RC[Review Code] --> RD[Review Docs] --> V[Verify] --> C[Commit]
 ```
 
-Environment variables and Cursor CLI login state are not used. Run `hpilot doctor` to verify the SDK and API key. See the [Cursor Harness Guide](/agents/cursor.html) for complete setup details.
+`hpilot init` keeps an existing `hpilot.yaml`. Use `hpilot init --template speckit` when you want the Spec Kit workflow.
 
-### The `claude` Harness
+## Choose your coding harness
 
-The `claude` harness uses the included `claude-agent-sdk` Python SDK and an explicitly selected standalone `claude` executable. Install Claude Code so `claude --version` succeeds. Authentication requires a supported provider credential such as `ANTHROPIC_API_KEY`. Run `hpilot doctor` to verify both the SDK and CLI are ready. See the [Claude Code Harness Guide](/agents/claude.html) for full setup details.
-
-### The `antigravity` Harness
-
-The `antigravity` harness requires the official `agy` CLI with ACP v1 and session resume or load. Install it on macOS or Linux, then launch it once to sign in:
+This example uses a Claude Code installation that is already signed in. The `use` command saves your choice in an existing project-level `.hpilot/config.yaml`, or in `~/.hpilot/config.yaml` if the project has no settings file.
 
 ```bash
-curl -fsSL https://antigravity.google/cli/install.sh | bash
-agy
+claude --version
+hpilot use claude
 ```
 
-Harness Pilot starts `agy acp` with your normal Antigravity login. Run `hpilot doctor` to check the protocol handshake. See the [Antigravity Harness Guide](/agents/antigravity.html) for permission ownership, timeout configuration, cancellation, and troubleshooting.
+You can also use another coding harness. [Codex](harnesses/codex.md) · [OpenCode](harnesses/opencode.md) · [Cursor](harnesses/cursor.md) · [Antigravity](harnesses/antigravity.md)
 
-### The `opencode` Harness
+A **contract** defines the outcomes a stage can report. Each harness stage in the simple template writes its outcome to a YAML file that Harness Pilot checks locally, so signing in to the harness is enough for this run. If you later add a harness stage without a contract, configure the separate verifier. [Verifier settings](configuration.md#verifier)
 
-The `opencode` harness requires a current V2 CLI and `uvx` on `PATH`, with a working provider configured through OpenCode. Harness Pilot checks native capabilities, starts an owned authenticated loopback server, and applies native model/variant and ordered permissions through a temporary overlay without editing user config. Use provider-qualified models and advertised variants in stage overrides; see the [OpenCode Harness Guide](/agents/opencode.html) for setup, resume/history commands, and acceptance limits.
+## Run just the plan
 
----
-
-## 5. Shell Completions
-
-Harness Pilot supports bash tab completion through two mechanisms:
-
-**Eval-based (dynamic, requires argcomplete):**
+Give the harness one concrete change to plan. The boundary `--end-after Plan` lets the Plan stage finish and stops the pipeline before Review Plan.
 
 ```bash
-uv tool install 'hpilot[completions]'
-eval "$(register-python-argcomplete hpilot)"
+hpilot run "Add a word counter to the text editor" --end-after Plan
 ```
 
-Add the `eval` line to `~/.bashrc` to persist across sessions. This mode provides dynamic completions for stage names, harnesses, and document IDs.
+Stage progress appears in the terminal. After a successful run, open the files in `.hpilot/artifacts/`.
 
-**Static script (no dependencies):**
+| File | What to look for |
+| --- | --- |
+| `spec.md` | Who needs the feature and how to tell it works |
+| `plan.md` | The proposed changes and their order |
+| `tasks.md` | The work the implementation stage should complete |
+| `verify.md` | The checks to run against the finished feature |
+
+You can also read `.hpilot/contracts/artifacts/Plan.yaml`. A successful Plan in this template records `Status: PLAN_READY`.
+
+## Continue from the plan
+
+To review your plan and carry out the remaining stages, start at Review Plan in the same project with the same request.
 
 ```bash
-source <(hpilot completion bash)
+hpilot run "Add a word counter to the text editor" --start-from "Review Plan"
 ```
 
-Add to `~/.bashrc` for persistence. This covers subcommands, flags, and static choices (e.g., `--template simple|speckit`) without runtime dependencies.
-
-For full details, see [Shell Completions](/completions.html).
-
----
-
-## 6. Run Your First Pipeline
-
-Pass a prompt describing what you want built:
-
-```bash
-hpilot "Create a 360 feedback system"
-```
-
-Or pipe from stdin:
-
-```bash
-printf "Create a 360 feedback system" | hpilot run
-```
-
-Watch the pipeline execute stage by stage. Output streams to stderr; full logs are written to `.hpilot/logs/`. Logs are cleared before each run so they always reflect the current execution — previous run logs are not preserved.
-
----
-
-## 7. Inspect Results
-
-After the run finishes:
-
-```bash
-# Structured JSONL logs
-cat .hpilot/logs/hpilot.log.jsonl
-
-# Per-stage transcripts
-ls .hpilot/logs/stages/
-
-# Contract artifacts (if any stage emitted routing decisions)
-ls .hpilot/contracts/artifacts/
-```
-
----
-
-## 8. Restart or Cancel
-
-If you interrupt a run with Ctrl-C, Harness Pilot cleans up settings and skills automatically. To start fresh from a specific stage later, use `--start-from`:
-
-```bash
-hpilot run "Create a 360 feedback system" --start-from "Implement"
-```
-
-`--start-from` alone starts a **fresh** agent session at the selected stage — it does not automatically reuse the previous session.
-
-When a stage breaks after an agent session is captured, Harness Pilot persists the session metadata under `.hpilot/latest-session.json`. To continue from that session instead of starting fresh, add `--resume`:
-
-```bash
-hpilot run "Create a 360 feedback system" --start-from "Implement" --resume
-```
-
-- The stage name, adapter name, workspace root, resolved runtime, and persisted stage visit must match the stored metadata. In Codex goal mode, an explicit `--resume` regenerates `.hpilot/goal.md` from the current rendered stage instructions.
-- If the adapter does not support continuation, or metadata is absent or mismatched, Harness Pilot logs the reason and starts a fresh attempt.
-- This works with both `hpilot run` and `hpilot submit`.
-
-To stop after a specific stage:
-
-```bash
-hpilot run "Create a 360 feedback system" --end-after "Review Code"
-```
-
----
-
-## Next Steps
-
-- Learn the full config surface: [Configuration Reference](/configuration.html)
-- Design custom pipelines with contracts: [Pipeline Authoring Guide](/pipeline-authoring.html)
-- Run in daemon mode for headless/remote execution: [Runtime and Daemon](/runtime-user.html) and [WebSocket Protocol](/websocket-protocol.html)
-- Inspect or resume harness conversations: [Native Harness Session History](runtime-user.md#native-harness-session-history)
-- Troubleshoot common issues: [Troubleshooting](/troubleshooting/index.html)
-
-## Start the workspace daemon
-
-From the project directory, `hpilot serve` listens only on the canonical workspace socket `.hpilot/run/daemon.sock`; `hpilot status` and the other daemon commands in that same directory select it automatically. Two workspaces therefore run concurrently without port allocation. Use `--socket /short/private/daemon.sock` when the encoded workspace path exceeds the platform Unix-socket limit. For an intentional TCP deployment or migration from an older release, set `server.transport: tcp` with `server.host` and `server.port`, or pass `--host 127.0.0.1 --port 8765` to both server and clients. Harness Pilot never opens both listeners and never falls back between them.
+A full run can edit the project and create local Git commits in the Commit stage. To inspect the changes before that stage, add `--end-before Commit` to the command. For an interrupted stage or a run that fails a check, see [Run a pipeline](operations/run-a-pipeline.md) or [Troubleshooting](troubleshooting/index.md).

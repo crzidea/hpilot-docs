@@ -1,12 +1,8 @@
----
-title: Adding a harness adapter
----
-
-# Adding a harness adapter
+# Add a harness adapter
 
 > **Audience: Developers** — Contributors implementing or reviewing harness adapters.
 
-An adapter translates one agent runtime into Harness Pilot's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
+An adapter translates one coding harness into Harness Pilot's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
 
 ## Required surface
 
@@ -41,7 +37,7 @@ class StageEvaluationContext:
     event_log_path: Path
 ```
 
-Use the context passed by the pipeline. Do not reconstruct stage state from a runtime file and do not edit an agent's persistent settings. A normal adapter implementation is a thin call to the shared evaluator:
+Use the context passed by the pipeline. Do not reconstruct stage state from a runtime file and do not edit the harness’s persistent settings. A normal adapter implementation is a thin call to the shared evaluator:
 
 ```python
 from hpilot.evaluation.reply import evaluate_stage_reply
@@ -61,9 +57,9 @@ def evaluate_reply(
     )
 ```
 
-The shared evaluator validates the active contract first and then asks the configured verifier for a structured `approve` or `block` decision. Malformed responses use structured-output recovery; unavailable verification fails safely. Evaluation events append directly to `.hpilot/logs/evaluation-events.jsonl`.
+A configured contract is evaluated locally. For stages without a contract, the shared evaluator applies the final-attempt policy or requests a structured `approve` or `block` decision from the verifier. An unusable response triggers structured-output recovery. Evaluation events append directly to `.hpilot/logs/evaluation-events.jsonl`.
 
-Verifier endpoint, model, and API-key configuration belongs in `~/.hpilot/config.yaml`; never persist verifier secrets in a workspace. The evaluation context and event records contain only non-secret stage metadata.
+Read verifier settings from the active configuration, normally `~/.hpilot/config.yaml`. A workspace-local `.hpilot/config.yaml` can replace it. Keep SDK credentials out of event records and pass only non-secret execution settings in the evaluation context.
 
 Adapters that support conversational continuation translate a blocking `AgentDecision` with `continuation_message_for_decision()` and resume their existing session. Final-attempt behavior is available as `context.is_final_attempt`.
 
@@ -72,7 +68,7 @@ Adapters that support conversational continuation translate a blocking `AgentDec
 Read-only enforcement is separate from reply evaluation:
 
 - Claude, Codex, Cursor, and Antigravity use the shared Git-backed guard.
-- OpenCode emits ordered native V2 root/agent/session permissions, preserving denies after ask normalization. Known MCP file-write requests use actual-path native admission; arbitrary shell access is not a security boundary. See the [adapter lifecycle](https://github.com/crzidea/hpilot/blob/main/src/hpilot/adapters/opencode/README.md) and [verification gates](/opencode-v2-verification.html).
+- OpenCode emits ordered native V2 root/agent/session permissions, preserving denies after ask normalization. Known MCP file-write requests use actual-path native admission; arbitrary shell access is not a security boundary. See the [adapter lifecycle](https://github.com/crzidea/hpilot/blob/main/src/hpilot/adapters/opencode/README.md) and [verification gates](opencode-verification.md).
 
 Enforcement must never mutate persistent user settings. Preserve adapter-local permission configuration in the launched process only.
 
@@ -100,7 +96,7 @@ Add:
 3. cancellation and process cleanup tests
 4. context propagation tests covering prompt, contract, and attempt
 5. approve, block, malformed response, and verifier-unavailable tests
-6. proof that no agent settings file is created or changed
+6. proof that no persistent harness settings file is created or changed
 7. positive and adjacent-negative classification tests for deterministic configuration rejection
 
 Run:
