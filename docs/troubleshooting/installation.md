@@ -56,7 +56,7 @@ When Cursor is selected globally or for an effective stage, `hpilot doctor` chec
 
 ### `Doctor: adapter 'cursor' blocked` — SDK missing
 
-Install hpilot with synchronized dependencies, or install the minimum SDK version in the same Python environment:
+Install Harness Pilot with synchronized dependencies, or install the minimum SDK version in the same Python environment:
 
 ```bash
 pip install "cursor-sdk>=1.0.24"
@@ -75,7 +75,7 @@ Add the key under `harnesses.cursor.api_key` in the active home or workspace-loc
 
 ### WARNING: "Usage reporting request failed"
 
-When `usage_reporting.enabled` is true, hpilot sends one best-effort document per completed stage to Elasticsearch. Network errors, invalid credentials, or a missing `endpoint` produce warnings but never fail the pipeline stage.
+When `usage_reporting.enabled` is true, Harness Pilot sends one best-effort document per completed stage to Elasticsearch. Network errors, invalid credentials, or a missing `endpoint` produce warnings but never fail the pipeline stage.
 
 - Confirm `usage_reporting.endpoint` and `index` match your cluster.
 - Verify `api_key` can index into the configured index.

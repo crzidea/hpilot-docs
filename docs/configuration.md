@@ -6,7 +6,7 @@ title: Configuration Reference
 
 > **Audience: Users** — Pipeline operators and configuration authors.
 
-`hpilot` is configured with a `hpilot.yaml` file. Global harness, verifier, and lifecycle-hook defaults reside in `~/.hpilot/config.yaml`.
+Harness Pilot is configured with a `hpilot.yaml` file. Global harness, verifier, and lifecycle-hook defaults reside in `~/.hpilot/config.yaml`.
 
 ## Global Flags
 
@@ -27,7 +27,7 @@ The `llm` section is optional for configuration loading and daemon startup, so `
 
 Use `prompt` as the preferred spelling for an harness-backed stage. The legacy `prompt_template` spelling remains supported and resolves to the same prompt. Do not define both keys, including null-valued combinations.
 
-Stage names may contain normal text and spaces. They must not be `.` or `..` and must not contain path separators or control characters because hpilot uses them in generated artifact, backup, prompt, and log paths.
+Stage names may contain normal text and spaces. They must not be `.` or `..` and must not contain path separators or control characters because Harness Pilot uses them in generated artifact, backup, prompt, and log paths.
 
 Use `command` for a non-empty trusted shell string. A command stage cannot also define agent-only prompt, contract, iteration, artifact-hook, or read-only fields. It may define `max_retries`, `next_stage`, `cleanup`, and `backup_artifacts`. A `next_stage` route must not create a direct or indirect routing cycle that includes a command stage because command stages cannot declare an iteration limit.
 
@@ -75,7 +75,7 @@ verifier: {}
 
 The former singular `hook:` key has been removed. Rename it to `verifier:`. Plural `hooks:` remains the lifecycle-command feature documented above.
 
-hpilot adds these variables to both hook phases:
+Harness Pilot adds these variables to both hook phases:
 
 - `HPILOT_HOOK_PHASE`, `HPILOT_STAGE_NAME`, and `HPILOT_STAGE_EXECUTOR`
 - `HPILOT_STAGE_ATTEMPT`, `HPILOT_STAGE_MAX_RETRIES`, `HPILOT_STAGE_ITERATION`, and `HPILOT_STAGE_MAX_ITERATIONS`
@@ -83,11 +83,11 @@ hpilot adds these variables to both hook phases:
 - `HPILOT_WORKSPACE_ROOT` and `HPILOT_OBJECTIVE`
 - `HPILOT_ROUTED_CONTEXT_JSON`
 
-`HPILOT_ROUTED_CONTEXT_JSON` is a JSON object. Its keys are routed context names and its values use hpilot's existing string representation. It is `{}` when no routed context is available. Before-stage result variables are empty. After-stage success is `true` or `false`; exit code and error remain empty when unavailable.
+`HPILOT_ROUTED_CONTEXT_JSON` is a JSON object. Its keys are routed context names and its values use Harness Pilot's existing string representation. It is `{}` when no routed context is available. Before-stage result variables are empty. After-stage success is `true` or `false`; exit code and error remain empty when unavailable.
 
 Hooks execute from the workspace once per attempt and routed visit. Retries increment `attempt` while retaining the visit's `iteration_count`. Cleanup runs before the before hook. The after hook runs after the final stage result but before backup, completion, context injection, or routing.
 
-Pipeline lifecycle hooks execute trusted shell commands and inherit the user environment. hpilot's variables override inherited values with the same names. Hooks are not sandboxed and may repeat after failures. Keep them idempotent and put stage-selective behavior inside the script. See the [migration example](pipeline-authoring.md#migrating-placeholder-based-hooks) when updating a placeholder-based hook.
+Pipeline lifecycle hooks execute trusted shell commands and inherit the user environment. Harness Pilot's variables override inherited values with the same names. Hooks are not sandboxed and may repeat after failures. Keep them idempotent and put stage-selective behavior inside the script. See the [migration example](pipeline-authoring.md#migrating-placeholder-based-hooks) when updating a placeholder-based hook.
 
 ```yaml
 harness: claude
@@ -110,7 +110,7 @@ server:
   max_event_buffer: 1000        # Maximum events buffered per task for replay
 ```
 
-`harnesses` is the only credential-block key. If an existing config still has the legacy top-level `agents:` key, rename it to `harnesses:`; hpilot rejects the old key and reports both names so the migration is explicit.
+`harnesses` is the only credential-block key. If an existing config still has the legacy top-level `agents:` key, rename it to `harnesses:`; Harness Pilot rejects the old key and reports both names so the migration is explicit.
 
 ### Server Settings
 
@@ -156,9 +156,9 @@ The `usage_reporting` block configures optional per-stage usage telemetry to an 
 | `endpoint` | `""` | Elasticsearch endpoint URL (e.g., `https://elasticsearch.example.com`) |
 | `api_key` | `""` | Elasticsearch API key for authentication |
 | `index` | `hpilot-usage` | Elasticsearch index/target for documents |
-| `user` | *(local username)* | Optional user identity sent in each usage document; when omitted, hpilot uses the local system account name |
+| `user` | *(local username)* | Optional user identity sent in each usage document; when omitted, Harness Pilot uses the local system account name |
 
-When enabled, hpilot sends one best-effort Elasticsearch request per finalized stage attempt. The remote event is built from the same normalized record as local accounting, including identity, workspace, executor, harness, model, model effort, status, duration, and all available token fields. Failed and interrupted attempts are included. Remote and local failures remain independent and never fail a pipeline stage.
+When enabled, Harness Pilot sends one best-effort Elasticsearch request per finalized stage attempt. The remote event is built from the same normalized record as local accounting, including identity, workspace, executor, harness, model, model effort, status, duration, and all available token fields. Failed and interrupted attempts are included. Remote and local failures remain independent and never fail a pipeline stage.
 
 ```yaml
 usage_reporting:
@@ -181,11 +181,11 @@ For harness-specific prerequisites, authentication, configuration, and permissio
 
 ### Antigravity Notes
 
-The `antigravity` adapter requires `agy acp` on `PATH` with ACP v1, session resume or load, and a completed login. hpilot selects the configured model and effort from the choices the session advertises, in that order. The child’s `--dangerously-skip-permissions` flag applies only to the current process. By default, Antigravity turns can run indefinitely. To set a deadline for each turn, set `HPILOT_ANTIGRAVITY_PRINT_TIMEOUT` to a positive whole number of seconds, up to 86,400 (24 hours).
+The `antigravity` adapter requires `agy acp` on `PATH` with ACP v1, session resume or load, and a completed login. Harness Pilot selects the configured model and effort from the choices the session advertises, in that order. The child’s `--dangerously-skip-permissions` flag applies only to the current process. By default, Antigravity turns can run indefinitely. To set a deadline for each turn, set `HPILOT_ANTIGRAVITY_PRINT_TIMEOUT` to a positive whole number of seconds, up to 86,400 (24 hours).
 
 ### Cursor Credentials
 
-The Cursor adapter reads its API key only from `harnesses.cursor.api_key` in the active hpilot config:
+The Cursor adapter reads its API key only from `harnesses.cursor.api_key` in the active Harness Pilot config:
 
 ```yaml
 harness: cursor

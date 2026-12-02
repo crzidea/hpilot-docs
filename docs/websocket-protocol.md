@@ -1,8 +1,8 @@
 ---
-title: WebSocket Protocol — hpilot Daemon Mode
+title: WebSocket Protocol — Harness Pilot Daemon Mode
 ---
 
-# WebSocket Protocol — hpilot Daemon Mode
+# WebSocket Protocol — Harness Pilot Daemon Mode
 
 > **Audience: Developers** — Systems integrators building WebSocket clients against the daemon.
 

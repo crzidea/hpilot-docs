@@ -4,17 +4,17 @@ title: OAuth-Protected Workspace MCP Server
 
 # OAuth-Protected Workspace MCP Server
 
-> **Audience: Users** — Developers exposing a hpilot workspace to ChatGPT, Gemini Spark, or another remote MCP client.
+> **Audience: Users** — Developers exposing a Harness Pilot workspace to ChatGPT, Gemini Spark, or another remote MCP client.
 
-hpilot can optionally expose one OAuth 2.1-protected Streamable HTTP MCP endpoint that combines the installed `mcp-yieldshell` execution tools with workspace-scoped file tools. The endpoint is disabled unless `--mcp` is supplied.
+Harness Pilot can optionally expose one OAuth 2.1-protected Streamable HTTP MCP endpoint that combines the installed `mcp-yieldshell` execution tools with workspace-scoped file tools. The endpoint is disabled unless `--mcp` is supplied.
 
 Closing a client session leaves shell and file tools available to other clients and later connections. Shared execution resources are shut down when the MCP server stops.
 
 ## Security warning
 
-The endpoint grants command execution and file modification. Bind hpilot to loopback behind a trusted HTTPS reverse proxy or secure tunnel, configure a high-entropy client secret, and give the client credentials only to services you trust.
+The endpoint grants command execution and file modification. Bind Harness Pilot to loopback behind a trusted HTTPS reverse proxy or secure tunnel, configure a high-entropy client secret, and give the client credentials only to services you trust.
 
-The configured OAuth client is auto-approved. hpilot does not show a browser consent page or identify an individual workspace owner. Anyone who has both the client ID and secret can complete OAuth and obtain workspace access.
+The configured OAuth client is auto-approved. Harness Pilot does not show a browser consent page or identify an individual workspace owner. Anyone who has both the client ID and secret can complete OAuth and obtain workspace access.
 
 The file provider confines file operations to the process working directory, but shell commands are not constrained by that file boundary. A command can read or modify anything available to the process, including mounted home-directory content or additional mounts.
 
@@ -35,7 +35,7 @@ mcp:
   client_secret: paste-the-generated-secret-here
 ```
 
-hpilot reads OAuth credentials only from `~/.hpilot/config.yaml`. Configure both values in that file.
+Harness Pilot reads OAuth credentials only from `~/.hpilot/config.yaml`. Configure both values in that file.
 
 If either value is empty or missing, `hpilot serve --mcp` reports the missing setting before it opens a listener.
 
@@ -47,7 +47,7 @@ For a local client:
 hpilot serve --mcp
 ```
 
-For ChatGPT or Gemini Spark, publish the listener through HTTPS and tell hpilot its exact external MCP URL:
+For ChatGPT or Gemini Spark, publish the listener through HTTPS and tell Harness Pilot its exact external MCP URL:
 
 ```bash
 hpilot serve --mcp \
@@ -60,7 +60,7 @@ hpilot serve --mcp \
 sequenceDiagram
     participant C as ChatGPT or Gemini
     participant P as HTTPS proxy or tunnel
-    participant V as hpilot
+    participant V as Harness Pilot
     C->>P: Discover protected resource and OAuth metadata
     P->>V: GET /authorize with client ID and S256 challenge
     V-->>C: Immediate redirect with authorization code
@@ -70,7 +70,7 @@ sequenceDiagram
     V-->>C: Initialize, list tools, and run calls
 ```
 
-There is no hpilot HTML authorization page. Supplying the configured client credentials to the MCP client is the approval decision.
+There is no Harness Pilot HTML authorization page. Supplying the configured client credentials to the MCP client is the approval decision.
 
 ### Options
 
@@ -106,7 +106,7 @@ If the workspace root is the home directory or a filesystem root, startup prints
 
 ## OAuth endpoints and lifecycle
 
-hpilot implements authorization-code OAuth with S256 PKCE, confidential-client authentication, and RFC 8707 resource indicators. It exposes these public endpoints on the same origin as `/mcp`:
+Harness Pilot implements authorization-code OAuth with S256 PKCE, confidential-client authentication, and RFC 8707 resource indicators. It exposes these public endpoints on the same origin as `/mcp`:
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -120,23 +120,23 @@ Dynamic client registration is disabled and `/register` is not exposed. There is
 
 The `/mcp` endpoint returns `401 Unauthorized` with a `WWW-Authenticate` challenge containing the protected-resource metadata URL when an OAuth access token is missing or invalid. The access token is bound to the exact canonical resource URL and requires the `workspace` scope.
 
-Access tokens expire after one hour. Clients requesting `offline_access` receive a refresh token that expires after 30 days and rotates on every use. Hashed refresh-token records persist in an owner-only file under `~/.hpilot/oauth/`, so linked clients survive a hpilot restart. Client credentials remain only in `~/.hpilot/config.yaml` and are not copied into OAuth state.
+Access tokens expire after one hour. Clients requesting `offline_access` receive a refresh token that expires after 30 days and rotates on every use. Hashed refresh-token records persist in an owner-only file under `~/.hpilot/oauth/`, so linked clients survive a Harness Pilot restart. Client credentials remain only in `~/.hpilot/config.yaml` and are not copied into OAuth state.
 
 Changing the client ID or secret invalidates existing access and refresh tokens. Update the client configuration in ChatGPT or Gemini Spark and reconnect after rotation.
 
 ## Network deployment
 
-hpilot does not create firewall rules, public URLs, tunnels, or TLS certificates. A remote client must reach every OAuth and MCP endpoint through the same trusted HTTPS reverse proxy or secure tunnel.
+Harness Pilot does not create firewall rules, public URLs, tunnels, or TLS certificates. A remote client must reach every OAuth and MCP endpoint through the same trusted HTTPS reverse proxy or secure tunnel.
 
 ```mermaid
 flowchart LR
     C[Remote MCP client] -->|HTTPS: discovery, OAuth, and MCP| P[Reverse proxy or secure tunnel]
-    P -->|HTTP on trusted local hop| V[hpilot :8766]
+    P -->|HTTP on trusted local hop| V[Harness Pilot on port 8766]
     V --> W[Workspace file tools]
     V --> S[Yieldshell command tools]
 ```
 
-Forward `/.well-known/*`, `/authorize`, `/token`, `/mcp`, and `/healthz` to the hpilot listener. Preserve the external `Host` header or rewrite it to the bound host; hpilot allows both the configured public host and local bind hosts. Forward `Authorization` unchanged. Do not cache authorization, token, or MCP responses.
+Forward `/.well-known/*`, `/authorize`, `/token`, `/mcp`, and `/healthz` to the Harness Pilot listener. Preserve the external `Host` header or rewrite it to the bound host; Harness Pilot allows both the configured public host and local bind hosts. Forward `Authorization` unchanged. Do not cache authorization, token, or MCP responses.
 
 Binding to a non-loopback address makes the listener reachable on the selected network interface. It does not authenticate the network or provision TLS. Prefer loopback binding when the proxy runs on the same host.
 
@@ -155,19 +155,19 @@ Use the exact same pair from `~/.hpilot/config.yaml` in either client:
 | Token authentication method, if requested | Client secret in POST body (`client_secret_post`) |
 | PKCE, if requested | Enabled, S256 |
 
-For ChatGPT, choose predefined or manual OAuth credentials rather than dynamic client registration. Enter the MCP URL and the configured client ID and secret. ChatGPT can discover the authorization and token URLs from hpilot's metadata.
+For ChatGPT, choose predefined or manual OAuth credentials rather than dynamic client registration. Enter the MCP URL and the configured client ID and secret. ChatGPT can discover the authorization and token URLs from Harness Pilot's metadata.
 
-For Gemini Spark, open **Advanced features** when adding the custom app and enter the configured client ID and secret. The URL-only flow is for servers that support dynamic client registration; hpilot intentionally does not.
+For Gemini Spark, open **Advanced features** when adding the custom app and enter the configured client ID and secret. The URL-only flow is for servers that support dynamic client registration; Harness Pilot intentionally does not.
 
 If either product retains metadata or credentials from an older connection, delete that connection and create it again.
 
 ## Endpoint and tools
 
-Register the single Streamable HTTP URL ending in `/mcp`; the deprecated HTTP-plus-SSE compatibility endpoint is not enabled. Initialization identifies the server as `hpilot-workspace` and reports the running hpilot version.
+Register the single Streamable HTTP URL ending in `/mcp`; the deprecated HTTP-plus-SSE compatibility endpoint is not enabled. Initialization identifies the server as `hpilot-workspace` and reports the running Harness Pilot version.
 
 Server-wide initialization instructions identify regular ChatGPT Chat conversations as the intended audience and instruct Codex not to invoke the integration's tools. Tool descriptions remain unchanged. This is guidance for the model, not an access restriction or a change to the app description stored in ChatGPT. Clients that expose initialization instructions can use this guidance; hosted plugin connections may omit it even after refreshing or recreating the plugin. Use [request metadata diagnostics](#mcp-request-metadata-diagnostics) to investigate whether requests from different products can be distinguished.
 
-The endpoint discovers and exposes the installed yieldshell provider's complete tool registry at startup without a hpilot-owned tool allowlist. Each upstream name receives the `yieldshell_` namespace, while its description and input schema remain provider-defined. Clients should treat the MCP `tools/list` response as authoritative.
+The endpoint discovers and exposes the installed yieldshell provider's complete tool registry at startup without an additional tool allowlist from Harness Pilot. Each upstream name receives the `yieldshell_` namespace, while its description and input schema remain provider-defined. Clients should treat the MCP `tools/list` response as authoritative.
 
 `yieldshell_execute` requires a non-empty `side_effects` list. Declare every category that may apply; use `["NONE"]` only when the command has no meaningful side effect, and never combine `NONE` with another value. The provider's default policy rejects several high-risk categories, including inline-code execution, protected-file changes, OS or user-setting changes, and killing an agent process, before the command starts.
 
@@ -202,7 +202,7 @@ For read-only discovery and search, call `yieldshell_execute` with arguments suc
 
 Prefer `rg` where it is available because it provides efficient traversal and ignore handling, but it is not required; `find`, `git grep`, `grep`, and `ls` remain valid alternatives.
 
-hpilot preserves annotations supplied by yieldshell. File tool annotations identify read-only, modifying, destructive, and idempotent operations. File tool names use the `file_` namespace so they cannot collide with yieldshell names. hpilot admits at most four blocking file operations to dedicated worker threads at once; queued requests wait asynchronously, a cancelled request that has not been admitted does not start, and a modifying operation that already started is allowed to finish its atomic durability work. hpilot never retries an MCP tool call after an ambiguous transport result.
+Harness Pilot preserves annotations supplied by yieldshell. File tool annotations identify read-only, modifying, destructive, and idempotent operations. File tool names use the `file_` namespace so they cannot collide with yieldshell names. Harness Pilot admits at most four blocking file operations to dedicated worker threads at once; queued requests wait asynchronously, a cancelled request that has not been admitted does not start, and a modifying operation that already started is allowed to finish its atomic durability work. Harness Pilot never retries an MCP tool call after an ambiguous transport result.
 
 ## Workspace isolation
 
@@ -253,7 +253,7 @@ To compare ChatGPT Chat and Codex without changing access rules:
 
 ## MCP tool-call logging
 
-hpilot records each MCP call in `.hpilot/logs/services/mcp.jsonl` as a start event followed by either a completion or failure event. The start and outcome records share one full `correlation_id`, so you can match a request with its duration and any failure details.
+Harness Pilot records each MCP call in `.hpilot/logs/services/mcp.jsonl` as a start event followed by either a completion or failure event. The start and outcome records share one full `correlation_id`, so you can match a request with its duration and any failure details.
 
 Follow the structured records while the server is running:
 

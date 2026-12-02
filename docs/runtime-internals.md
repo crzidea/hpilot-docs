@@ -12,7 +12,7 @@ Command stages branch before adapter and model resolution. The runner renders th
 
 The command handle owns the shell PID and process-group ID. Standalone signals and daemon cancellation therefore use the same escalation path as subprocess adapters. The command path performs no adapter preparation, continuation, post-run evaluation, skill movement, or read-only guard work. Pure-command slices can initialize the runner with no agent object.
 
-For `claude`, `codex`, `opencode`, `cursor`, and `antigravity` runs, `hpilot` performs the following lifecycle:
+For `claude`, `codex`, `opencode`, `cursor`, and `antigravity` runs, Harness Pilot performs the following lifecycle:
 
 ```mermaid
 graph TD
@@ -101,7 +101,7 @@ Git-ignored paths are intentionally outside protection. An uncovered or ignored 
 12. Restores moved skills from `.hpilot/backups/skills/` to their original project-local directories.
 13. After the full pipeline loop, runs `SignalHandler.terminate_remaining_descendants()` as a safety net. This is CLI-only; the daemon relies on per-stage cleanup because it may hold multiple accepted tasks while executing them serially.
     - Walks the process tree via `psutil.Process(os.getpid()).children(recursive=True)` to discover and terminate any orphans that escaped stage-level cleanup.
-14. Removes only process-owned runtime state on success, failure, or interrupt. Agent settings files are never patched or restored by hpilot.
+14. Removes only process-owned runtime state on success, failure, or interrupt. Agent settings files are never patched or restored by Harness Pilot.
 
 ## Iteration-Aware Runtime Resolution
 
@@ -197,7 +197,7 @@ Cancellation behavior:
 - **Cursor**: Uses the in-process `cursor-sdk>=1.0.24` adapter.
   - **Process Model**: The SDK `Agent` API is synchronous, so the adapter runs it on a worker thread and exposes a synchronous running handle to the pipeline.
   - **Prerequisites**: The `cursor_sdk` module must be importable. The platform wheel bundles its own bridge launcher under `cursor_sdk/_vendor/bridge/`, so no `cursor-sdk-bridge` binary needs to be on `PATH`.
-  - **Authentication**: Reads only `harnesses.cursor.api_key` from the active hpilot config. Ambient environment variables and external login state are not fallback sources.
+  - **Authentication**: Reads only `harnesses.cursor.api_key` from the active Harness Pilot config. Ambient environment variables and external login state are not fallback sources.
   - **Communication**: Calls the SDK directly. Events cross from the worker through a thread-safe queue; no session protocol or JSON-RPC transport is involved.
   - **Message Translation**: Handles SDK message attributes defensively, tolerates absent or unfamiliar fields, and converts recognized replies, thinking, tool calls, completion events, session identifiers, and usage data into canonical events. Cursor extracts nested subagent `conversationSteps` from completed task tool results and renders them through the same canonical paths as top-level output.
   - **Tool Mapping**: Preserves Cursor's reported tool name while selecting a canonical formatter for known path, command, search, edit, task, and todo payloads.
@@ -286,7 +286,7 @@ flowchart LR
     M --> C[hpilot --start-from --resume]
 ```
 
-Codex now receives a copy of the ambient environment with `CODEX_HOME` untouched. hpilot supplies model, working directory, effort and temporary workspace trust through the SDK. The shared chat or standalone runtime determines the sandbox and approval settings. The override prevents Codex from adding the stage workspace to persistent `config.toml`; live write-audit evidence confirmed `auth.json` and `config.toml` remained byte-identical while session JSONL, state databases, caches, and indexes changed under the configured Codex home. No authentication file, configuration file, database, session directory, or transcript is copied by production code.
+Codex now receives a copy of the ambient environment with `CODEX_HOME` untouched. Harness Pilot supplies model, working directory, effort and temporary workspace trust through the SDK. The shared chat or standalone runtime determines the sandbox and approval settings. The override prevents Codex from adding the stage workspace to persistent `config.toml`; live write-audit evidence confirmed `auth.json` and `config.toml` remained byte-identical while session JSONL, state databases, caches, and indexes changed under the configured Codex home. No authentication file, configuration file, database, session directory, or transcript is copied by production code.
 
 | Codex write-audit path | Classification |
 |---|---|
@@ -301,6 +301,6 @@ OpenCode uses a private `OPENCODE_CONFIG` / `OPENCODE_CONFIG_CONTENT` overlay an
 
 ### Claude spike outcome
 
-The selected outcome is R4: documented native-picker limitation with exact-ID direct resume. Probe A confirmed that the SDK's filesystem session API parses an `entrypoint: sdk-py` transcript without `history.jsonl`; the isolated Claude Code 2.1.220 picker did not render it. Probe B confirmed neither the own-project nor all-project isolated picker repaired visibility. Probe C confirmed changing `gitBranch` did not repair visibility. Probe D confirmed the SDK entrypoint environment reaches `ClaudeAgentOptions`, while the SDK already defaults its child entrypoint to `sdk-py`. Probe E confirmed an SDK `session_store` is a separate application store and is not a native CLI index. Probe F ran a live hpilot `ClaudeAdapter` stage in an isolated `CLAUDE_CONFIG_DIR`: the exact transcript survived and `claude --resume <session-id>` opened it, but both picker views omitted it. hpilot therefore adds no registrar and never writes `history.jsonl`; user documentation names direct resume as the verified boundary.
+The selected outcome is R4: documented native-picker limitation with exact-ID direct resume. Probe A confirmed that the SDK's filesystem session API parses an `entrypoint: sdk-py` transcript without `history.jsonl`; the isolated Claude Code 2.1.220 picker did not render it. Probe B confirmed neither the own-project nor all-project isolated picker repaired visibility. Probe C confirmed changing `gitBranch` did not repair visibility. Probe D confirmed the SDK entrypoint environment reaches `ClaudeAgentOptions`, while the SDK already defaults its child entrypoint to `sdk-py`. Probe E confirmed an SDK `session_store` is a separate application store and is not a native CLI index. Probe F ran a live Harness Pilot `ClaudeAdapter` stage in an isolated `CLAUDE_CONFIG_DIR`: the exact transcript survived and `claude --resume <session-id>` opened it, but both picker views omitted it. Harness Pilot therefore adds no registrar and never writes `history.jsonl`; user documentation names direct resume as the verified boundary.
 
 Native-surface tests record identifiers, membership, and boolean visibility outcomes only. They never return picker screens, prompts, responses, authentication values, or transcript bodies in diagnostics. See the [Native Session Verification Report](/native-session-verification.html) for the metadata-only evidence from the verified harness smokes.

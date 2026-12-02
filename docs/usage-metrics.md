@@ -6,7 +6,7 @@ title: Local Usage Metrics
 
 > **Audience: Users** — Pipeline operators reviewing local task history.
 
-hpilot records pipeline tasks and stage attempts in a local SQLite database. The default path is `~/.hpilot/usage.sqlite3`.
+Harness Pilot records pipeline tasks and stage attempts in a local SQLite database. The default path is `~/.hpilot/usage.sqlite3`.
 
 Set `HPILOT_USAGE_DB` to use another path. This is useful for isolating automation and standalone end-to-end helpers from operator history. Recording is enabled by default, requires no service, and applies to both direct runs and daemon tasks.
 
@@ -33,11 +33,11 @@ Stage-attempt records contain:
 
 Antigravity records the token counters in each completed ACP prompt response. Input and cache reads are separate. The context-window meter reports current occupancy and is excluded from stage usage. Missing counters remain unknown.
 
-OpenCode usage comes from the cumulative counters returned by OpenCode's session API, not from hpilot tokenization or the final assistant message. OpenCode reports reasoning separately, so hpilot includes that OpenCode-reported value in canonical output while retaining it in the reasoning field for visibility. The snapshot includes the root session and all descendant subagent sessions. Retry attempts use the difference between OpenCode's session-tree snapshots before and after the attempt. V2 native parent totals exclude child totals in the verified CLI, so each distinct session is counted once. If native reasoning is missing, canonical output and total remain unavailable rather than treating it as zero. Native USD estimates appear in per-turn stage-log usage records, not as a new cost field in this local statistics database; cancelled turns intentionally skip final usage waits.
+OpenCode usage comes from the cumulative counters returned by OpenCode's session API, not from Harness Pilot tokenization or the final assistant message. OpenCode reports reasoning separately, so Harness Pilot includes that OpenCode-reported value in canonical output while retaining it in the reasoning field for visibility. The snapshot includes the root session and all descendant subagent sessions. Retry attempts use the difference between OpenCode's session-tree snapshots before and after the attempt. V2 native parent totals exclude child totals in the verified CLI, so each distinct session is counted once. If native reasoning is missing, canonical output and total remain unavailable rather than treating it as zero. Native USD estimates appear in per-turn stage-log usage records, not as a new cost field in this local statistics database; cancelled turns intentionally skip final usage waits.
 
-hpilot does not store prompts, responses, logs, API keys, or credentials. Deleting the database and its `-wal` and `-shm` companions safely removes the local history.
+Harness Pilot does not store prompts, responses, logs, API keys, or credentials. Deleting the database and its `-wal` and `-shm` companions safely removes the local history.
 
-Rows recorded before the canonical total was introduced retain their original provider convention. hpilot does not silently rewrite historical rows. When hpilot opens an older usage database, it migrates the schema automatically. Pre-migration attempts have no recorded model effort and appear under `default` when grouped by effort.
+Rows recorded before the canonical total was introduced retain their original provider convention. Harness Pilot does not silently rewrite historical rows. When Harness Pilot opens an older usage database, it migrates the schema automatically. Pre-migration attempts have no recorded model effort and appear under `default` when grouped by effort.
 
 ```mermaid
 flowchart LR

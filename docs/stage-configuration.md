@@ -70,11 +70,11 @@ Command stages do not resolve or record any of these settings. Omitting a model 
 
 The `Review Code` example starts with `openai/gpt-5.6-mini` and inherited global `medium` effort, switches to `openai/gpt-5.6-codex` at iteration 2, then switches to `openai/gpt-5.6-pro` and `high` effort at iteration 4. Iterations 1–5 therefore use mini/medium, codex/medium, codex/medium, pro/high, and pro/high. Goal mode in the same example resolves disabled/enabled/enabled/disabled/disabled across visits 1–5 because an omitted goal resolves false, threshold 2 enables it, and threshold 4 disables it again. Thresholds mean “starts at iteration,” not “only on iteration,” and fields inherit independently until a later threshold replaces them. A threshold at `1` applies after the ordinary stage fields and can change the first visit.
 
-The schedule advances only after a successful routed revisit increments the stage's existing iteration counter. A failed attempt and its retry use the same iteration and therefore the same threshold unless the active config is deliberately edited between attempts. hpilot reloads the complete active home or workspace-local config before every attempt, so a live edit takes effect at the next attempt boundary without advancing the schedule.
+The schedule advances only after a successful routed revisit increments the stage's existing iteration counter. A failed attempt and its retry use the same iteration and therefore the same threshold unless the active config is deliberately edited between attempts. Harness Pilot reloads the complete active home or workspace-local config before every attempt, so a live edit takes effect at the next attempt boundary without advancing the schedule.
 
 Every effective runtime change uses normal adapter selection and continuation safety. A harness change selects that adapter, while a harness, model, effort, or goal-mode change prevents reuse of an incompatible retry session. Selecting a different threshold that produces the same effective runtime does not reset continuation. Explicit false disables an inherited true value without affecting other fields.
 
-`goal: true` is an opt-in Codex-only native persisted goal. It makes all physical automatic turns inside one native operation count as one hpilot logical completion; the stage contract and verifier still decide acceptance. An inherited true value combined with a non-Codex effective harness fails preflight at the responsible stage or threshold path, while false is neutral. Command stages ignore goal settings because they do not resolve agent runtimes. Goal mode checks the SDK's required protocol surface and requires `codex-cli` 0.158.0 or newer; it fails closed rather than falling back to ordinary turns.
+`goal: true` is an opt-in Codex-only native persisted goal. It makes all physical automatic turns inside one native operation count as one Harness Pilot logical completion; the stage contract and verifier still decide acceptance. An inherited true value combined with a non-Codex effective harness fails preflight at the responsible stage or threshold path, while false is neutral. Command stages ignore goal settings because they do not resolve agent runtimes. Goal mode checks the SDK's required protocol surface and requires `codex-cli` 0.158.0 or newer; it fails closed rather than falling back to ordinary turns.
 
 Standalone task startup, daemon task startup, and `hpilot doctor` validate the base plus every distinct cumulative threshold runtime, including thresholds beyond a pipeline stage's `max_iterations`. An inherited value is never discarded to make a later harness valid; for example, switching to Cursor while inheriting an explicit effort is rejected before launch with the stage and threshold in the error.
 
@@ -87,7 +87,7 @@ Standalone task startup, daemon task startup, and `hpilot doctor` validate the b
 | Cursor | No effort channel; every explicit value is rejected before launch. |
 | Mock | Any normalized value; retained for propagation tests. |
 
-hpilot trims and lowercases every non-empty effort string. Static config validation checks only whether the adapter has an effort channel and passes the normalized value through. Codex, Claude, and Mock forward the normalized value to their runtime. Antigravity resolves it against the session's effort choices after selecting the model. OpenCode validates the variant against the server's model catalog. hpilot never silently drops an explicit value, and preflight checks the effective stage slice so a global `model_effort` combined with a Cursor stage blocks the run unless that stage is outside the slice.
+Harness Pilot trims and lowercases every non-empty effort string. Static config validation checks only whether the adapter has an effort channel and passes the normalized value through. Codex, Claude, and Mock forward the normalized value to their runtime. Antigravity resolves it against the session's effort choices after selecting the model. OpenCode validates the variant against the server's model catalog. Harness Pilot never silently drops an explicit value, and preflight checks the effective stage slice so a global `model_effort` combined with a Cursor stage blocks the run unless that stage is outside the slice.
 
 A deterministic first-attempt rejection from a harness is reported as `Harness configuration rejected`. It ends the stage without consuming the remaining retry budget. Transient transport, provider, and runtime failures continue through normal retry handling.
 
@@ -129,7 +129,7 @@ Edits made during an attempt apply at the next attempt, stage, retry, or routed 
 
 #### Legacy migration
 
-For one deprecation window, hpilot reads these legacy keys and warns once per load: `agent_tool` or `agent` becomes `harness`; `stage_agents` becomes the per-stage `harness` field; and top-level `stage_models` becomes the per-stage `model` field. The older nested `llm.stage_models` key remains ignored; move those values into `stage_overrides`.
+For one deprecation window, Harness Pilot reads these legacy keys and warns once per load: `agent_tool` or `agent` becomes `harness`; `stage_agents` becomes the per-stage `harness` field; and top-level `stage_models` becomes the per-stage `model` field. The older nested `llm.stage_models` key remains ignored; move those values into `stage_overrides`.
 
 `hpilot use` rewrites runtime settings with canonical keys only while preserving complete iteration schedules, empty schedules, numerically ordered integer thresholds, and verbatim model identifiers. Different global legacy and canonical values are rejected. Defining a per-stage harness or model in both a legacy mapping and `stage_overrides` is also rejected, even when the values match. Legacy mappings normalize to schedule-free overrides. This normalization layer is planned for removal in the next breaking release.
 
@@ -184,7 +184,7 @@ stages:
 | `injections` | `list[str]` | `[]` | Defined artifact fields promoted to the target stage. |
 | `ignore_max_iterations` | `bool` | `false` | Preserve this contract route instead of replacing it with `max_iterations_next_stage` when the limit is reached. |
 
-When a route injects nonempty fields, hpilot appends them to the target stage's prompt inside one `<handoff>` block headed `Messages from previous stage:`. Field headings, order, and text are preserved; no block is added if none of the selected fields has content. Prompt template variables such as `{latest_contract_findings}` continue to receive the field value directly.
+When a route injects nonempty fields, Harness Pilot appends them to the target stage's prompt inside one `<handoff>` block headed `Messages from previous stage:`. Field headings, order, and text are preserved; no block is added if none of the selected fields has content. Prompt template variables such as `{latest_contract_findings}` continue to receive the field value directly.
 
 `ignore_max_iterations` must be an unquoted YAML boolean; strings and integers are rejected. A route cannot set it to `true` while its `next_stage` points directly back to the containing stage because that would bypass the maximum iteration limit indefinitely. It may be used on routes to another stage and terminal routes. The field is accepted but inert when the containing stage has no `max_iterations`, and it affects only route replacement rather than iteration counting or resets.
 
@@ -213,7 +213,7 @@ See the full reference in [Pipeline Authoring Guide](pipeline-authoring.md#backu
 
 ### Stage Field: `keep_artifacts`
 
-Declare `keep_artifacts: [list, of, paths]` on any stage to block it if the named artifacts are missing during post-run evaluation. hpilot checks `Path.exists()` before allowing the stage to complete. Missing files produce a `block` decision with a remediation message directing the agent to recreate them.
+Declare `keep_artifacts: [list, of, paths]` on any stage to block it if the named artifacts are missing during post-run evaluation. Harness Pilot checks `Path.exists()` before allowing the stage to complete. Missing files produce a `block` decision with a remediation message directing the agent to recreate them.
 
 See the full reference in [Pipeline Authoring Guide](pipeline-authoring.md#keep_artifacts) for path rules, deduplication, daemon-mode behavior, and failure-before-teardown isolation.
 
@@ -283,11 +283,11 @@ See the full reference in [Pipeline Authoring Guide](pipeline-authoring.md#reset
 
 ### Global Instructions: `instructions`
 
-Use the optional top-level `instructions` string in `hpilot.yaml` for short, durable execution-context rules that must reach every harness-backed stage spawned by hpilot. The field is opt-in; an absent, `null`, empty, or whitespace-only value adds nothing and preserves the existing stage prompts byte for byte. Other value types are invalid.
+Use the optional top-level `instructions` string in `hpilot.yaml` for short, durable execution-context rules that must reach every harness-backed stage spawned by Harness Pilot. The field is opt-in; an absent, `null`, empty, or whitespace-only value adds nothing and preserves the existing stage prompts byte for byte. Other value types are invalid.
 
 ```yaml
 instructions: |
-  You are running as a hpilot-spawned agent.
+  You are running as an agent launched by Harness Pilot.
   Do not create, edit, move, or delete files under `.proposals/`.
 
 stages:
@@ -297,17 +297,17 @@ stages:
     prompt: Implement the approved plan.
 ```
 
-hpilot places the global `<instructions>` block before the stage prompt on every attempt and routed revisit. When the stage uses the default prompt, its stage instruction and objective appear in separate `<instructions>` and `<request>` blocks. hpilot then appends any routed `<handoff>`, `<read_only_paths>`, retry feedback, and `<contract_guidance>`, in that order. It leaves a blank line between generated blocks and a blank line just inside each tag. Text from the stage template and objective keeps its internal formatting.
+Harness Pilot places the global `<instructions>` block before the stage prompt on every attempt and routed revisit. When the stage uses the default prompt, its stage instruction and objective appear in separate `<instructions>` and `<request>` blocks. Harness Pilot then appends any routed `<handoff>`, `<read_only_paths>`, retry feedback, and `<contract_guidance>`, in that order. It leaves a blank line between generated blocks and a blank line just inside each tag. Text from the stage template and objective keeps its internal formatting.
 
 After an execution failure, a fresh retry carries the details in `<retry_feedback>` and a resumed retry uses `<continuation>`. A contract error produces `<correction_feedback>` followed by `<contract_guidance>` on either kind of retry. Feedback sent within an active session also uses `<correction_feedback>`.
 
-The field applies only to harness-backed stages launched by hpilot. A `command` stage receives its configured shell command unchanged, and a chat opened directly in the same repository outside hpilot does not receive these instructions. Use `AGENTS.md` for repository-wide guidance that should also reach interactive chats. `hpilot validate --show-guidance` displays the effective global instructions once before per-stage contract guidance, the full text is printed once at pipeline start, and the run log records a `GlobalInstructions` entry with their length and digest once per stage visit without copying the full text on every retry.
+The field applies only to harness-backed stages launched by Harness Pilot. A `command` stage receives its configured shell command unchanged, and a chat opened directly in the same repository outside Harness Pilot does not receive these instructions. Use `AGENTS.md` for repository-wide guidance that should also reach interactive chats. `hpilot validate --show-guidance` displays the effective global instructions once before per-stage contract guidance, the full text is printed once at pipeline start, and the run log records a `GlobalInstructions` entry with their length and digest once per stage visit without copying the full text on every retry.
 
 `instructions` is advisory prompt context, not a permission boundary. A model can disobey it. Use per-stage [`read_only_paths`](#stage-config-read_only_paths) for supported write detection or native denial.
 
 ### Global Config: `disabled_skills`
 
-Add a top-level `disabled_skills` list in `hpilot.yaml` to selectively disable project-local agent skills before a pipeline run. This prevents skill sets that conflict with hpilot's own workflow and contract enforcement from interfering with autonomous execution.
+Add a top-level `disabled_skills` list in `hpilot.yaml` to selectively disable project-local agent skills before a pipeline run. This prevents skill sets that conflict with Harness Pilot's own workflow and contract enforcement from interfering with autonomous execution.
 
 ```yaml
 disabled_skills:
@@ -319,11 +319,11 @@ disabled_skills:
 
 **Validation rules:**
 - Each entry must be a string matching the exact directory name installed under the agent's project-local skills directory (e.g., `.claude/skills/`, `.agents/skills/`).
-- Entries must not contain `/` or `\` (path separators) and must not be `.` or `..` (directory traversal). Invalid entries cause hpilot to exit with an error at startup.
+- Entries must not contain `/` or `\` (path separators) and must not be `.` or `..` (directory traversal). Invalid entries cause Harness Pilot to exit with an error at startup.
 - Skill set names like `superpowers`, `speckit`, or `openspec` are not valid entries — use individual skill directory names instead.
 
 **Behavior:**
-- At pipeline start, `hpilot` first restores any skills left behind by a previous unclean shutdown, then moves each listed skill from the project-local skills directory to `.hpilot/backups/skills/<adapter>/` (where `<adapter>` is `claude` or `codex`; `opencode` and `cursor` have no project-local skills directories and are skipped).
+- At pipeline start, Harness Pilot first restores any skills left behind by a previous unclean shutdown, then moves each listed skill from the project-local skills directory to `.hpilot/backups/skills/<adapter>/` (where `<adapter>` is `claude` or `codex`; `opencode` and `cursor` have no project-local skills directories and are skipped).
 - After the pipeline finishes (success, failure, or interrupt), all moved skills are restored to their original locations.
 - Global skills directories (`~/.claude/skills/`, etc.) are never touched.
 - The default scaffolds (`simple` and `speckit`) include `disabled_skills` listing every individual skill directory name from the superpowers, speckit, and openspec skill sets.
@@ -333,7 +333,7 @@ disabled_skills:
 |---------|-------------------------------|
 | `claude` | `.claude/skills/` |
 | `codex` | `.agents/skills/` |
-| `opencode` | None (OpenCode uses `.opencode/agents/` for its own agent definitions, which does not map to hpilot's skills concept) |
+| `opencode` | None (OpenCode uses `.opencode/agents/` for its own agent definitions, which does not map to Harness Pilot's skills concept) |
 | `cursor` | None (Cursor has no project-local skills directory) |
 
 See the full reference in [Runtime and Daemon — User Guide](runtime-user.md#skill-disablerestore) for the skill disable/restore lifecycle.
@@ -359,7 +359,7 @@ stages:
 - When a stage has `read_only_paths` set, Claude, Cursor, Codex, and Antigravity share one Git-backed guard. OpenCode uses ordered native and session permission rules plus programmatic MCP write admission through a process-local configuration overlay.
 - The Git-backed guard protects tracked and untracked files visible to Git. Git-ignored paths are intentionally outside its scope.
 - A pattern with an ignored or uncovered static prefix produces a warning that names the pattern and is skipped. Other covered patterns remain active.
-- Detected changes fail the attempt and remain in the working tree; hpilot never restores or deletes them.
+- Detected changes fail the attempt and remain in the working tree; Harness Pilot never restores or deletes them.
 - Independent nested repositories are resolved from the protected prefix, even when an outer repository ignores them.
 - During nested repository discovery, permission-denied subdirectories are skipped only when Git confirms they are ignored. Accessible ignored trees are still searched for independent repositories. Permission failures for non-ignored directories, directly selected scan roots, or protected Git-visible files still abort the guard; the guard cannot protect repositories hidden inside an inaccessible ignored directory.
 - When `read_only_paths` is empty or absent for a stage, no adapter-level read-only enforcement is active for that stage.

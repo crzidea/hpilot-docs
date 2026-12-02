@@ -1,12 +1,12 @@
 ---
-title: hpilot (Harness Pilot) Documentation
+title: Harness Pilot Documentation
 ---
 
-# hpilot (Harness Pilot) Documentation
+# Harness Pilot Documentation
 
 > **Audience: All** — New and experienced users, operators, and contributors.
 
-This directory contains all user-facing and contributor-facing documentation for `hpilot`. Each document declares its audience at the top (Users, Developers, or All).
+This directory contains all user-facing and contributor-facing documentation for Harness Pilot. Each document declares its audience at the top (Users, Developers, or All).
 
 ## Web documentation site
 

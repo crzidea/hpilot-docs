@@ -1,12 +1,12 @@
 ---
-title: Updating `hpilot`
+title: Updating Harness Pilot
 ---
 
-# Updating `hpilot`
+# Updating Harness Pilot
 
 > **Audience: Users** — Pipeline operators upgrading installations.
 
-Use the update path that matches how `hpilot` was installed.
+Use the update path that matches how Harness Pilot was installed.
 
 ## Import from Cybervisor
 
@@ -19,7 +19,7 @@ hpilot import-cybervisor --workspace /path/to/project
 
 Omit `--workspace` to use the current directory. The destination files are `~/.hpilot/config.yaml`, `.hpilot/config.yaml`, `hpilot.yaml`, and `~/.hpilot/usage.sqlite3`. The importer honors `CYBERVISOR_USAGE_DB` for the old database and `HPILOT_USAGE_DB` for the new one. It copies a consistent SQLite snapshot and creates private files. The originals, logs, artifacts, backups, and session records stay in their existing locations.
 
-The imported pipeline uses hpilot paths and environment variables. Its top-level `sandbox` block is removed. Review the reported hook or command locations and update any external scripts that use `CYBERVISOR_*` variables. Replace any workflows that depended on disposable filesystem writes. Use `hpilot serve` for a daemon running directly in the workspace. Run `hpilot validate` from the project to check its imported pipeline.
+The imported pipeline uses Harness Pilot paths and environment variables. Its top-level `sandbox` block is removed. Review the reported hook or command locations and update any external scripts that use `CYBERVISOR_*` variables. Replace any workflows that depended on disposable filesystem writes. Use `hpilot serve` for a daemon running directly in the workspace. Run `hpilot validate` from the project to check its imported pipeline.
 
 ## Background update checks
 
@@ -41,7 +41,7 @@ hpilot --version
 
 This keeps your existing global configuration in `~/.hpilot/config.yaml`.
 
-If `hpilot` is not installed yet, use:
+To install Harness Pilot for the first time, run the following command.
 
 ```bash
 uv tool install hpilot
@@ -105,4 +105,4 @@ verifier: {}
 
 The plural `hooks` key still configures trusted `before_stage` and `after_stage` lifecycle commands in `hpilot.yaml`. The active global configuration now accepts the same mapping as user-level defaults. Pipeline phase strings replace those defaults and phase-level `null` disables them. Verifier settings remain under `llm` in `~/.hpilot/config.yaml`.
 
-Older releases could leave `.hpilot/hooks/`, `hook_config.json`, snapshot files, or `.hpilot/hook-events.sock` behind. The current release does not create or migrate these files. If they remain from an older run, remove them manually after confirming no older hpilot process is using them.
+Older releases could leave `.hpilot/hooks/`, `hook_config.json`, snapshot files, or `.hpilot/hook-events.sock` behind. The current release does not create or migrate these files. If they remain from an older run, remove them manually after confirming no older Harness Pilot process is using them.

@@ -40,7 +40,7 @@ hpilot status
 
 ### Legacy hook files remain in the workspace
 
-Current hpilot runs do not create `.hpilot/hooks/`, `.hpilot/hook-events.sock`, `hook_config.json`, or settings snapshots. An older run may have left these files behind. Confirm that no older hpilot process is using them, then remove the stale files manually. The current evaluation log is `.hpilot/logs/evaluation-events.jsonl`.
+Current Harness Pilot runs do not create `.hpilot/hooks/`, `.hpilot/hook-events.sock`, `hook_config.json`, or settings snapshots. An older run may have left these files behind. Confirm that no older Harness Pilot process is using them, then remove the stale files manually. The current evaluation log is `.hpilot/logs/evaluation-events.jsonl`.
 
 ---
 
@@ -99,14 +99,14 @@ This warning means a prior live continuation could not be used. OpenCode V2 rest
 - **`adapter_does_not_support_continuation`** — The adapter for this stage does not have a native session-resume mechanism. Claude, Codex, OpenCode, and Antigravity support continuation; other adapters fall back to fresh retries. This is expected and does not indicate a problem.
 - **`no_prior_session_id`** — The previous attempt did not capture a session ID (e.g., the adapter crashed before the session was established). The retry starts a new session instead.
 - **`conversation_unavailable`** — Antigravity requested the saved session, and the ACP server reported that the session was missing. The pipeline records the fallback and may start one fresh session.
-- **`serve_process_exited_with_code_<n>`** — OpenCode-specific. The prior owned server exited. hpilot starts a new owned server and attempts persisted session reattachment; configuration-evidenced failure instead stops immediately.
-- **`serve_health_check_failed`** — OpenCode-specific. The owned server is not usable through its V2 identity/session probes. hpilot restarts it for persisted reattachment; auth failure is explicit, not a silent fresh fallback.
+- **`serve_process_exited_with_code_<n>`** — OpenCode-specific. The prior owned server exited. Harness Pilot starts a new owned server and attempts persisted session reattachment; configuration-evidenced failure instead stops immediately.
+- **`serve_health_check_failed`** — OpenCode-specific. The owned server is not usable through its V2 identity/session probes. Harness Pilot restarts it for persisted reattachment; auth failure is explicit, not a silent fresh fallback.
 
 Recoverable retries still use the configured stage budget. A confirmed native reattachment is reported as continued; an unavailable native session is reported as fresh fallback. Do not infer that a restarted OpenCode server lost its session history.
 
 ### Harness configuration is rejected on the first attempt
 
-If the log reports `Harness configuration rejected by <harness>`, the selected harness or provider rejected a deterministic setting such as the model or effort value. hpilot reports the native diagnosis, records one failed attempt, and does not retry the same configuration. It also does not run the stage's `after_stage` hook or persist resumable session metadata for that failed stage.
+If the log reports `Harness configuration rejected by <harness>`, the selected harness or provider rejected a deterministic setting such as the model or effort value. Harness Pilot reports the native diagnosis, records one failed attempt, and does not retry the same configuration. It also does not run the stage's `after_stage` hook or persist resumable session metadata for that failed stage.
 
 - For an explicit effort, check the selected model/provider documentation and correct `model_effort` or `stage_overrides.<stage>.effort`.
 - For Cursor, remove the explicit effort; Cursor has no effort channel and is blocked before launch with `does not support model effort selection`.
@@ -120,7 +120,7 @@ If the adapter does not support retry continuation, each retry starts a new agen
 
 ### Codex completed its goal but the stage contract is missing
 
-After Codex completes a native goal, hpilot checks the stage contract. If a correction is needed and another attempt is available, hpilot sends it as a message to the goal's Codex thread before reactivating the same goal. The message lists the missing tasks or fields and includes the YAML examples. You can inspect the validation details in `.hpilot/logs/evaluation-events.jsonl`. The same behavior applies to a session shared with the Codex app. The stage retry limit and the goal's existing token and usage limits still apply. If the runtime rejects message delivery or goal reactivation, check the reported error before resuming.
+After Codex completes a native goal, Harness Pilot checks the stage contract. If a correction is needed and another attempt is available, Harness Pilot sends it as a message to the goal's Codex thread before reactivating the same goal. The message lists the missing tasks or fields and includes the YAML examples. You can inspect the validation details in `.hpilot/logs/evaluation-events.jsonl`. The same behavior applies to a session shared with the Codex app. The stage retry limit and the goal's existing token and usage limits still apply. If the runtime rejects message delivery or goal reactivation, check the reported error before resuming.
 
 ---
 
@@ -140,11 +140,11 @@ After Codex completes a native goal, hpilot checks the stage contract. If a corr
 
 ### "Last session available but adapter does not support continuation"
 
-This message means hpilot found a persisted session id from the previous run but the current adapter cannot resume sessions. The stage starts as a fresh attempt. The full log line is `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`. This is expected for adapters other than Claude, Codex, OpenCode, and Antigravity.
+This message means Harness Pilot found a persisted session id from the previous run but the current adapter cannot resume sessions. The stage starts as a fresh attempt. The full log line is `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`. This is expected for adapters other than Claude, Codex, OpenCode, and Antigravity.
 
 ### "Last session not reusable" in logs
 
-This message means hpilot found persisted session metadata but it did not match the current invocation. Common reasons:
+This message means Harness Pilot found persisted session metadata but it did not match the current invocation. Common reasons:
 
 - **No persisted metadata** (`no_session_metadata`) — There is no `.hpilot/latest-session.json` in the workspace (e.g., the previous run never captured a session id, or the file was deleted). The stage starts as a fresh attempt.
 - **Stage name mismatch** (`stage_mismatch`) — You resumed at a different stage than the one that captured the session id.
@@ -183,7 +183,7 @@ No pipeline state or adapter session is created.
 
 ### Agent receives a contract correction {#agent-receives-correction-required-after-writing-a-contract-artifact}
 
-Read the outstanding work first, then check the specified YAML file against the example for the selected status. hpilot reports the issues it can identify in one correction.
+Read the outstanding work first, then check the specified YAML file against the example for the selected status. Harness Pilot reports the issues it can identify in one correction.
 
 | What the correction shows | How to finish the stage |
 |---|---|
@@ -255,7 +255,7 @@ The pipeline runner also has defense-in-depth handling: if an invalid `next_stag
 
 If agent subprocess output contains garbled characters or encoding error messages:
 
-- Set `PYTHONIOENCODING=utf-8` before running hpilot:
+- Set `PYTHONIOENCODING=utf-8` before running the `hpilot` command:
   ```bash
   export PYTHONIOENCODING=utf-8
   hpilot "your prompt"

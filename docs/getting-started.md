@@ -1,8 +1,8 @@
 ---
-title: Getting Started with hpilot
+title: Getting Started with Harness Pilot
 ---
 
-# Getting Started with hpilot
+# Getting Started with Harness Pilot
 
 > **Audience: Users** — New users installing and running their first pipeline.
 
@@ -10,7 +10,7 @@ This guide takes you from installation to your first autonomous pipeline run in 
 
 ---
 
-## 1. Install hpilot
+## 1. Install Harness Pilot
 
 You need Python 3.11+ and `uv`:
 
@@ -119,7 +119,7 @@ The `mock` harness (`hpilot use mock`) requires no external binary or API key. I
 
 ### The `cursor` Harness
 
-The `cursor` harness uses the `cursor-sdk>=1.0.24` Python package, included as a hpilot dependency. The platform wheel bundles its own bridge launcher, so no `cursor-sdk-bridge` binary needs to be on `PATH`. Configure authentication only through the active hpilot config:
+The `cursor` harness uses the `cursor-sdk>=1.0.24` Python package, included as a Harness Pilot dependency. The platform wheel bundles its own bridge launcher, so no `cursor-sdk-bridge` binary needs to be on `PATH`. Configure authentication only through the active Harness Pilot config:
 
 ```yaml
 harness: cursor
@@ -143,17 +143,17 @@ curl -fsSL https://antigravity.google/cli/install.sh | bash
 agy
 ```
 
-hpilot starts `agy acp` with your normal Antigravity login. Run `hpilot doctor` to check the protocol handshake. See the [Antigravity Harness Guide](/agents/antigravity.html) for permission ownership, timeout configuration, cancellation, and troubleshooting.
+Harness Pilot starts `agy acp` with your normal Antigravity login. Run `hpilot doctor` to check the protocol handshake. See the [Antigravity Harness Guide](/agents/antigravity.html) for permission ownership, timeout configuration, cancellation, and troubleshooting.
 
 ### The `opencode` Harness
 
-The `opencode` harness requires a current V2 CLI and `uvx` on `PATH`, with a working provider configured through OpenCode. hpilot checks native capabilities, starts an owned authenticated loopback server, and applies native model/variant and ordered permissions through a temporary overlay without editing user config. Use provider-qualified models and advertised variants in stage overrides; see the [OpenCode Harness Guide](/agents/opencode.html) for setup, resume/history commands, and acceptance limits.
+The `opencode` harness requires a current V2 CLI and `uvx` on `PATH`, with a working provider configured through OpenCode. Harness Pilot checks native capabilities, starts an owned authenticated loopback server, and applies native model/variant and ordered permissions through a temporary overlay without editing user config. Use provider-qualified models and advertised variants in stage overrides; see the [OpenCode Harness Guide](/agents/opencode.html) for setup, resume/history commands, and acceptance limits.
 
 ---
 
 ## 5. Shell Completions
 
-hpilot supports bash tab completion through two mechanisms:
+Harness Pilot supports bash tab completion through two mechanisms:
 
 **Eval-based (dynamic, requires argcomplete):**
 
@@ -213,7 +213,7 @@ ls .hpilot/contracts/artifacts/
 
 ## 8. Restart or Cancel
 
-If you interrupt a run with Ctrl-C, hpilot cleans up settings and skills automatically. To start fresh from a specific stage later, use `--start-from`:
+If you interrupt a run with Ctrl-C, Harness Pilot cleans up settings and skills automatically. To start fresh from a specific stage later, use `--start-from`:
 
 ```bash
 hpilot run "Create a 360 feedback system" --start-from "Implement"
@@ -221,14 +221,14 @@ hpilot run "Create a 360 feedback system" --start-from "Implement"
 
 `--start-from` alone starts a **fresh** agent session at the selected stage — it does not automatically reuse the previous session.
 
-When a stage breaks after an agent session is captured, hpilot persists the session metadata under `.hpilot/latest-session.json`. To continue from that session instead of starting fresh, add `--resume`:
+When a stage breaks after an agent session is captured, Harness Pilot persists the session metadata under `.hpilot/latest-session.json`. To continue from that session instead of starting fresh, add `--resume`:
 
 ```bash
 hpilot run "Create a 360 feedback system" --start-from "Implement" --resume
 ```
 
 - The stage name, adapter name, workspace root, resolved runtime, and persisted stage visit must match the stored metadata. In Codex goal mode, an explicit `--resume` regenerates `.hpilot/goal.md` from the current rendered stage instructions.
-- If the adapter does not support continuation, or metadata is absent or mismatched, hpilot logs the reason and starts a fresh attempt.
+- If the adapter does not support continuation, or metadata is absent or mismatched, Harness Pilot logs the reason and starts a fresh attempt.
 - This works with both `hpilot run` and `hpilot submit`.
 
 To stop after a specific stage:
@@ -249,4 +249,4 @@ hpilot run "Create a 360 feedback system" --end-after "Review Code"
 
 ## Start the workspace daemon
 
-From the project directory, `hpilot serve` listens only on the canonical workspace socket `.hpilot/run/daemon.sock`; `hpilot status` and the other daemon commands in that same directory select it automatically. Two workspaces therefore run concurrently without port allocation. Use `--socket /short/private/daemon.sock` when the encoded workspace path exceeds the platform Unix-socket limit. For an intentional TCP deployment or migration from an older release, set `server.transport: tcp` with `server.host` and `server.port`, or pass `--host 127.0.0.1 --port 8765` to both server and clients. hpilot never opens both listeners and never falls back between them.
+From the project directory, `hpilot serve` listens only on the canonical workspace socket `.hpilot/run/daemon.sock`; `hpilot status` and the other daemon commands in that same directory select it automatically. Two workspaces therefore run concurrently without port allocation. Use `--socket /short/private/daemon.sock` when the encoded workspace path exceeds the platform Unix-socket limit. For an intentional TCP deployment or migration from an older release, set `server.transport: tcp` with `server.host` and `server.port`, or pass `--host 127.0.0.1 --port 8765` to both server and clients. Harness Pilot never opens both listeners and never falls back between them.

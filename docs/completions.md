@@ -6,7 +6,7 @@ title: Shell Completions
 
 > **Audience: Users** — Shell operators setting up autocompletion.
 
-hpilot provides bash tab completion through two mechanisms: an `argcomplete`-based eval method (dynamic) and a static completion script (no dependencies).
+Harness Pilot provides bash tab completion through two mechanisms: an `argcomplete`-based eval method (dynamic) and a static completion script (no dependencies).
 
 ## Eval-based completion (argcomplete)
 
@@ -17,7 +17,7 @@ uv tool install 'hpilot[completions]'
 eval "$(register-python-argcomplete hpilot)"
 ```
 
-If hpilot is already installed without the extra, reinstall with `uv tool install 'hpilot[completions]'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
+If Harness Pilot is already installed without the extra, reinstall with `uv tool install 'hpilot[completions]'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
 
 ### What is dynamic
 

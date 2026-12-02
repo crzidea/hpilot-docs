@@ -1,4 +1,4 @@
-# hpilot-docs Agent Guide
+# Harness Pilot Documentation Site Agent Guide
 
 ## Project Overview
 
@@ -19,6 +19,7 @@ Run `npm run sync` after changing canonical docs and commit the refreshed `docs/
 
 ## Documentation Source
 
+- Use Harness Pilot in titles, navigation, and prose. Write `hpilot` when showing the CLI command.
 - Edit Markdown only in `../hpilot/docs/`.
 - Never edit generated files under `hpilot-docs/docs/`; they are overwritten by `npm run sync`, then committed for isolated deployments.
 - When adding or renaming pages under `hpilot/docs/`, update navigation in `.vitepress/config.mjs` so the sidebar and top nav stay complete.
@@ -30,6 +31,6 @@ Run `npm run sync` after changing canonical docs and commit the refreshed `docs/
 
 ## Rules
 
-- Do not change canonical hpilot product documentation in `hpilot/docs/` unless the task requires it for site compatibility.
+- Do not change canonical Harness Pilot product documentation in `hpilot/docs/` unless the task requires it for site compatibility.
 - Keep deployment configuration inside this subproject; do not add root-level CI or Wrangler config.
 - Maintain the production custom domains in `wrangler.toml`.

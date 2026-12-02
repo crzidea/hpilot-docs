@@ -23,17 +23,17 @@ hpilot submit --path prompts/ --config custom.yaml --start-from Implement --resu
 
 - Only top-level `.md` files are processed. Other file types and nested files are ignored.
 - The initial group is sorted lexicographically by filename. Each group found later is sorted and appended after plans already queued. Use zero-padded names such as `01-task.md` and `02-task.md` for predictable ordering.
-- Before queueing a newly observed plan, hpilot checks that its size and modification time remain unchanged for about 0.5 seconds. A changing or disappearing file is deferred and remains eligible for a later scan.
+- Before queueing a newly observed plan, Harness Pilot checks that its size and modification time remain unchanged for about 0.5 seconds. A changing or disappearing file is deferred and remains eligible for a later scan.
 - Publish plans atomically when possible:
   1. Write the complete content to a temporary non-`.md` file.
   2. Rename it to its final `.md` name.
 - An invocation needs at least one ready plan initially. An empty directory, an initial set containing only unstable plans, or a nonexistent directory produces an actionable error.
 - On success, the processed file moves to `<path>/completed/`. The directory is created automatically, and a same-named destination is replaced.
-- If a successful task already deleted, renamed, or relocated its source plan, hpilot logs that the source was already absent, skips the move to `completed/`, and continues the batch.
+- If a successful task already deleted, renamed, or relocated its source plan, Harness Pilot logs that the source was already absent, skips the move to `completed/`, and continues the batch.
 - On failure, processing stops immediately. The failing plan and all queued or unstable plans remain at the top level.
 - Files already in `completed/` are never re-processed.
 - A resolved source path is accepted at most once per invocation. Reusing the same source name after it was processed waits for a later invocation.
-- When the queue empties, hpilot performs one final bounded readiness scan. If that scan finds no ready plan, it logs `No pending plans remain` and exits. This is finite batch behavior, not persistent watching. Plans published after exit wait for the next command.
+- When the queue empties, Harness Pilot performs one final bounded readiness scan. If that scan finds no ready plan, it logs `No pending plans remain` and exits. This is finite batch behavior, not persistent watching. Plans published after exit wait for the next command.
 - `--path` and the positional `prompt` argument are mutually exclusive. When `--path` is provided, stdin is not read.
 - When `--task-id` is provided, submissions get a monotonic `_N` suffix across initial and later discoveries, such as `batch_1`, `batch_2`, and `batch_3`. Without it, each file gets an auto-generated ID.
 - `--start-from` and `--resume` apply only to the first file submitted in the current invocation.

@@ -2,7 +2,7 @@ import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 
 export default withMermaid(defineConfig({
-  title: "hpilot",
+  title: "Harness Pilot",
   description: "Harness Pilot runs and verifies multi-stage AI development pipelines",
   srcDir: "docs",
   cleanUrls: true,
@@ -41,7 +41,7 @@ export default withMermaid(defineConfig({
           { text: "Pipeline Authoring Guide", link: "/pipeline-authoring" },
           { text: "Runtime and Daemon (User Guide)", link: "/runtime-user" },
           { text: "Authenticated Workspace MCP Server", link: "/mcp-server" },
-          { text: "Updating hpilot", link: "/updating" },
+          { text: "Updating Harness Pilot", link: "/updating" },
           { text: "Shell Completions", link: "/completions" },
           { text: "Troubleshooting", link: "/troubleshooting/index" },
           { text: "Testing", link: "/testing" },

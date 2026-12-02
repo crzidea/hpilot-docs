@@ -16,17 +16,17 @@ When the daemon starts, it clears all contents under `.hpilot/logs/` (including 
 
 ### Retry Continuation
 
-Codex stages may opt into native persisted goals with `goal: true` in the active stage override. Native automatic turns remain one logical hpilot operation, do not advance stage visits or consume separate retry slots, and are independently checked by the stage contract and verifier only after native completion and quiescence. If provider capacity or an exhausted response-stream disconnect leaves the goal blocked, hpilot retries that same goal within the current attempt, preserving its native accounting and leaving the stage retry counter unchanged. Goal mode is version-qualified, Codex-only and fail-closed; see the [Codex harness guide](agents/codex.md#native-persisted-goals).
+Codex stages may opt into native persisted goals with `goal: true` in the active stage override. Native automatic turns remain one logical Harness Pilot operation, do not advance stage visits or consume separate retry slots, and are independently checked by the stage contract and verifier only after native completion and quiescence. If provider capacity or an exhausted response-stream disconnect leaves the goal blocked, Harness Pilot retries that same goal within the current attempt, preserving its native accounting and leaving the stage retry counter unchanged. Goal mode is version-qualified, Codex-only and fail-closed; see the [Codex harness guide](agents/codex.md#native-persisted-goals).
 
-When a stage attempt fails in a recoverable way and retry budget remains, hpilot can resume the previous agent session instead of starting a new one. This is called **retry continuation**. It preserves the agent's conversational context so the retry focuses on correcting the failure rather than restarting from the original prompt.
+When a stage attempt fails in a recoverable way and retry budget remains, Harness Pilot can resume the previous agent session instead of starting a new one. This is called **retry continuation**. It preserves the agent's conversational context so the retry focuses on correcting the failure rather than restarting from the original prompt.
 
 - Claude, Codex, OpenCode, and Antigravity support retry continuation. Claude and Codex reopen their captured SDK sessions, OpenCode reuses its native session in a live or restarted owned server, and Antigravity reopens its saved ACP session. All receive a focused continuation prompt.
 - During a supported stage attempt, a contract or verifier block is evaluated between agent turns and can request a focused repair turn in the same session. Each completed turn consumes one `max_retries` slot. If the budget is exhausted after a block, the stage fails without another repair turn.
 - When a native Codex goal completes and its contract or verifier requests a correction, the next allowed attempt sends the correction as a message to the same Codex thread before reactivating the goal. This also applies to sessions shared with the Codex app. The goal keeps its usage and token limits, and each completed correction uses one `max_retries` slot.
 - Adapters that do not support retry continuation fall back to the existing fresh retry behavior (new session, original prompt). Logs indicate when fallback occurs.
 - A launch that fails before completing a turn consumes one `max_retries` slot. A fresh or resumed launch can contain multiple completed turns; each turn consumes a slot. Codex model-capacity retries are handled below the stage retry layer and are the exception described next.
-- A temporary Codex “model is at capacity” failure or a `responseStreamDisconnected` failure after Codex exhausts its own reconnects is retried in three-attempt batches. Structured error details such as the underlying WebSocket `Broken pipe` remain visible instead of being replaced by a generic terminal response. Each retry repeats the unchanged original prompt for an ordinary turn or reactivates the same persisted native goal after its failed physical turn finishes; hpilot does not generate a continuation prompt. After an exhausted batch, hpilot waits 30 seconds before the first new batch and 60 seconds before later batches. These retries continue indefinitely without consuming `max_retries`, and the inter-batch waits remain cancellable. Because the retry stays inside one adapter attempt, it does not emit a pipeline `[STAGE_RETRY]` event or rerun stage hooks.
-- Deterministic harness configuration rejection is the exception: hpilot records one failed attempt, reports the harness diagnosis, and aborts the stage without an `after_stage` hook, session persistence, or retry. Ordinary runtime, transport, provider, hook, contract, and artifact failures remain recoverable and use the normal retry budget.
+- A temporary Codex “model is at capacity” failure or a `responseStreamDisconnected` failure after Codex exhausts its own reconnects is retried in three-attempt batches. Structured error details such as the underlying WebSocket `Broken pipe` remain visible instead of being replaced by a generic terminal response. Each retry repeats the unchanged original prompt for an ordinary turn or reactivates the same persisted native goal after its failed physical turn finishes; Harness Pilot does not generate a continuation prompt. After an exhausted batch, Harness Pilot waits 30 seconds before the first new batch and 60 seconds before later batches. These retries continue indefinitely without consuming `max_retries`, and the inter-batch waits remain cancellable. Because the retry stays inside one adapter attempt, it does not emit a pipeline `[STAGE_RETRY]` event or rerun stage hooks.
+- Deterministic harness configuration rejection is the exception: Harness Pilot records one failed attempt, reports the harness diagnosis, and aborts the stage without an `after_stage` hook, session persistence, or retry. Ordinary runtime, transport, provider, hook, contract, and artifact failures remain recoverable and use the normal retry budget.
 - In the CLI task stream, the `[STAGE_RETRY]` header shows the stage name and retry count. The retry message appears below it with a two-space indent and a blank line above and below. When the stage runs out of retries, the server log shows the final reason in the same format below `Retries exhausted after:`.
 - The `retry_mode` field in structured logs and daemon events distinguishes `fresh` (first attempt or unsupported adapter), `continued` (resumed session), and `fallback` (continuation attempted but unavailable).
 - This feature is distinct from `--start-from` (which starts a new pipeline at a chosen stage) and WebSocket client `resume` (which replays daemon events for a running task).
@@ -47,7 +47,7 @@ Effective lifecycle hooks combine active global defaults with phase-level pipeli
 6. run `after_stage`
 7. back up artifacts, complete, inject context, and route
 
-The hooks share the active stage's process-group cancellation and running handle. Cancelling a daemon task or interrupting a standalone run terminates the hook shell and tracked descendants. hpilot never starts an after hook after an interrupted before hook or stage; interrupting the after hook terminates the pipeline.
+The hooks share the active stage's process-group cancellation and running handle. Cancelling a daemon task or interrupting a standalone run terminates the hook shell and tracked descendants. Harness Pilot never starts an after hook after an interrupted before hook or stage; interrupting the after hook terminates the pipeline.
 
 Combined stdout and stderr append to `.hpilot/logs/stages/<stage-name>.jsonl`. The main structured log records `HookRunning`, `HookCompleted`, and `HookFailed` with phase, attempt, literal configured command, and available exit or error details. Existing WebSocket stage events report only the merged attempt result.
 
@@ -55,7 +55,7 @@ Lifecycle hooks are trusted, unsandboxed commands that inherit the task environm
 
 ### Resumed Stage Continuation
 
-When a stage breaks after an agent session id is captured, hpilot persists the session metadata under `.hpilot/latest-session.json`. A fresh invocation can explicitly request to continue from that session using `--resume` when combined with `--start-from`.
+When a stage breaks after an agent session id is captured, Harness Pilot persists the session metadata under `.hpilot/latest-session.json`. A fresh invocation can explicitly request to continue from that session using `--resume` when combined with `--start-from`.
 
 ```bash
 # Start fresh at Implement (no session reuse)
@@ -67,14 +67,14 @@ hpilot run "task" --start-from "Implement" --resume
 hpilot submit "task" --start-from "Implement" --resume   # daemon
 ```
 
-- hpilot records the latest session id together with the stage name, adapter name, workspace root, model, effort, goal mode, and stage visit after any stage attempt that returns a session id, including a confirmed interruption.
+- Harness Pilot records the latest session id together with the stage name, adapter name, workspace root, model, effort, goal mode, and stage visit after any stage attempt that returns a session id, including a confirmed interruption.
 - `--start-from` alone selects the starting stage and starts fresh — it does NOT automatically reuse session metadata.
 - `--resume` requires `--start-from`. Using it without a start stage exits with a clear error before pipeline execution.
-- When `--resume` is set, hpilot loads the persisted metadata, restores the saved stage visit before resolving iteration thresholds, and checks whether the stored stage name, adapter name, workspace root, model, effort, and goal mode all match the current invocation. Codex goal mode regenerates `.hpilot/goal.md` from the current rendered instructions before reopening the thread.
+- When `--resume` is set, Harness Pilot loads the persisted metadata, restores the saved stage visit before resolving iteration thresholds, and checks whether the stored stage name, adapter name, workspace root, model, effort, and goal mode all match the current invocation. Codex goal mode regenerates `.hpilot/goal.md` from the current rendered instructions before reopening the thread.
 - When all checks pass and the adapter supports continuation, the start stage begins as a continued attempt using the stored session id. A stderr line like `[Implement] Confirmed continued from session <id-prefix>…` confirms the resume.
 - OpenCode starts a new authenticated owned server when needed and loads the persisted session from its native XDG store. A stopped server is not itself a reason for fresh fallback; only an unavailable native session triggers that adapter fallback. Authentication/transport failures remain failures, not silent fresh work.
 - Codex reopens its saved thread for explicit resume and automatic retries. A blocked, paused, or completed native goal with remaining allowance can resume in place with its objective, history, and usage accounting. Usage-limited and budget-limited goals remain terminal. Keep the same `CODEX_HOME` as the original run. [Codex harness guide](agents/codex.md#resume-and-retries)
-- When the adapter does not support continuation, or the metadata is absent, stale, or mismatched, hpilot logs the reason and starts a fresh attempt. Example fallback messages:
+- When the adapter does not support continuation, or the metadata is absent, stale, or mismatched, Harness Pilot logs the reason and starts a fresh attempt. Example fallback messages:
   - `[<stage>] Last session available but adapter '<name>' does not support continuation; starting fresh`
   - `[<stage>] Last session not reusable (<reason>); starting fresh` where `<reason>` is one of `no_session_metadata`, `workspace_mismatch`, `stage_mismatch`, `adapter_mismatch`, `empty_session_id`, `invalid_stage_visit`, `model_mismatch`, `runtime_mismatch`, `goal_mismatch`, `persisted_continuation_unavailable`, or `conversation_unavailable`.
 - During explicit resume, the original metadata target is preserved through fallback, retries, and interruption during the initial resumed stage visit; later stages and routed revisits, including the same stage name, record their own latest sessions normally. The new (fresh) session id is **not** written to `.hpilot/latest-session.json`, so a later `--resume` attempt still points at the original persisted session. If the metadata file is missing entirely when `--resume` is requested, the fresh-fallback path does not create a new `latest-session.json`; the file is written only when a normal (non-resume) run starts a new session.
@@ -86,7 +86,7 @@ The daemon holds an exclusive flock on the stable `.hpilot/daemon.lock` inode fo
 
 ### Reconnect and Resume
 
-Every task event has a stable per-task sequence. After `submit` receives `run_accepted`, a transport loss triggers three short exponential-backoff connection attempts that send only `resume` for the original task ID and the last completed sequence; hpilot never sends a second `run`. The daemon replays only unseen buffered events and then atomically makes the replacement socket live. If the cursor predates retained history, the task expired, or all attempts fail, the client exits non-zero and reports that task status is unknown rather than claiming task failure. Use `status` or `attach` with the printed task ID to investigate.
+Every task event has a stable per-task sequence. After `submit` receives `run_accepted`, a transport loss triggers three short exponential-backoff connection attempts that send only `resume` for the original task ID and the last completed sequence; Harness Pilot never sends a second `run`. The daemon replays only unseen buffered events and then atomically makes the replacement socket live. If the cursor predates retained history, the task expired, or all attempts fail, the client exits non-zero and reports that task status is unknown rather than claiming task failure. Use `status` or `attach` with the printed task ID to investigate.
 
 ### Background Daemonization
 
@@ -102,13 +102,13 @@ A background task runs a cleanup loop every `reconnect_ttl_seconds / 2` seconds.
 
 ### Per-Stage Config Reload
 
-hpilot reloads `~/.hpilot/config.yaml` (or the workspace-local `.hpilot/config.yaml`) before every stage attempt, in both the standalone CLI (`hpilot run`) and daemon path (`hpilot submit`). The workspace-local config is resolved from the process CWD for `hpilot run` and from the submitted `cwd` for daemon tasks. Global hook changes take effect at the next attempt, retry, stage, or routed visit. The resolved before and after commands remain fixed for the duration of that attempt.
+Harness Pilot reloads `~/.hpilot/config.yaml` (or the workspace-local `.hpilot/config.yaml`) before every stage attempt, in both the standalone CLI (`hpilot run`) and daemon path (`hpilot submit`). The workspace-local config is resolved from the process CWD for `hpilot run` and from the submitted `cwd` for daemon tasks. Global hook changes take effect at the next attempt, retry, stage, or routed visit. The resolved before and after commands remain fixed for the duration of that attempt.
 
 Agent stages also apply reloaded `harness`, `model_effort`, `stage_overrides`, and `usage_reporting`. Command stages consume the common hook snapshot but do not construct, preflight, resolve, or record an agent adapter. The `hpilot.yaml` stage graph is fixed for the active task, and the resolved server endpoint remains fixed for the daemon's lifetime.
 
 An optional `stage_overrides.<stage>.iterations` mapping can progressively change harness, model, effort, or goal mode at successful stage-visit thresholds. Applicable thresholds accumulate, retries stay on the current iteration, and a live edit may still change a retry's runtime at the next attempt boundary. Fresh and targeted `--start-from` startup resolve iteration 1, while `--resume` restores the persisted stage visit before matching its runtime. See the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides) for the progressive review-loop example and strict key rules.
 
-- **Invalid config fails fast at the next stage-attempt boundary.** A reload that produces an invalid config (for example, an unknown harness name in `stage_overrides`) is a stage setup failure. The stage fails before any cleanup, hook, command, or agent turn launches; hpilot does not fall back to startup-time values. The stderr line `[<stage>] Runtime config reload failed: <message>` names the invalid key or value.
+- **Invalid config fails fast at the next stage-attempt boundary.** A reload that produces an invalid config (for example, an unknown harness name in `stage_overrides`) is a stage setup failure. The stage fails before any cleanup, hook, command, or agent turn launches; Harness Pilot does not fall back to startup-time values. The stderr line `[<stage>] Runtime config reload failed: <message>` names the invalid key or value.
 - **Runtime changes reset retry continuation state.** When a reload or iteration threshold changes a stage's resolved harness, model, effort, or goal mode, the prior session state is cleared and the next attempt starts fresh with the new settings.
 - **Same effective runtime is a no-op.** Reloading an identical effective config or entering a threshold that produces the same harness/model/effort/goal runtime does not change adapter selection or retry continuation state.
 - **All candidates are checked early.** Standalone and daemon preflight plus `hpilot doctor` validate every distinct cumulative threshold runtime, even when a threshold exceeds the stage's configured iteration limit.
@@ -139,9 +139,9 @@ The full protocol is documented in [WebSocket Protocol](/websocket-protocol.html
 
 ## Live stderr output
 
-hpilot prefixes human-readable stderr messages with local date, time, and UTC offset, followed by the severity and message (for example, `2026-09-29 14:32:10 +0800 | INFO | Daemon listening on ...`). Structured JSONL timestamps remain in ISO 8601 UTC for machine processing.
+Harness Pilot prefixes human-readable stderr messages with local date, time, and UTC offset, followed by the severity and message (for example, `2026-09-29 14:32:10 +0800 | INFO | Daemon listening on ...`). Structured JSONL timestamps remain in ISO 8601 UTC for machine processing.
 
-While a stage runs, `hpilot run`, `hpilot serve`, and `hpilot attach` print the agent’s activity to your terminal, and hpilot records per-stage logs under `.hpilot/logs/`. `hpilot submit` displays pipeline progress without the agent-output trace. Each agent-output line is prefixed with the stage name and adapter name in brackets, for example `[Spec][claude] reply: ...` or `[Verify][codex] tool call: Bash`. Adapter names use the canonical lowercase form (`claude`, `codex`, `opencode`, `cursor`, `antigravity`, `mock`) — when filtering or grepping logs, always use the lowercase adapter name.
+While a stage runs, `hpilot run`, `hpilot serve`, and `hpilot attach` print the agent’s activity to your terminal, and Harness Pilot records per-stage logs under `.hpilot/logs/`. `hpilot submit` displays pipeline progress without the agent-output trace. Each agent-output line is prefixed with the stage name and adapter name in brackets, for example `[Spec][claude] reply: ...` or `[Verify][codex] tool call: Bash`. Adapter names use the canonical lowercase form (`claude`, `codex`, `opencode`, `cursor`, `antigravity`, `mock`) — when filtering or grepping logs, always use the lowercase adapter name.
 
 Codex descendant activity adds a `[subagent:<label>]` suffix; see [Codex subagent logs](agents/codex.md#subagent-logs) for labeling, timing, hierarchy, and JSONL details.
 
@@ -153,7 +153,7 @@ The output uses three canonical event kinds:
 
 Tool calls render as `tool call: <ToolName>` followed by one indented parameter line per field using the `field:` label format (not `field=`). Each field appears on its own indented line. Multiline values are shown with the field name on its own line and content indented below. No rendered parameter is truncated or capped at a fixed number of fields. `tool call:` lines show the same style of path, command, and search summaries for protocol-based agents, serve-based agents, and in-process SDK agents when the agent reports usable arguments. Cursor SDK messages are translated defensively and known tools are mapped to the shared argument format while retaining Cursor's tool title. If an SDK event omits arguments, the line may show only the tool label. For OpenCode specifically, completed reply and reasoning blocks render once, bare or incomplete tool-call start events are deferred until parameterized arguments arrive (showing one meaningful line per call rather than duplicate starts), and routine lifecycle metadata stays in structured logs rather than printing duplicate progress lines.
 
-- Argument fidelity is preserved in both stderr and per-stage logs: recorded tool inputs keep the names supplied by the agent, and hpilot does not add synthetic canonical fields. Known tools may still render a curated summary using canonical labels, while unknown tools echo their original argument names. For example, an OpenCode shell call with `command` and `cwd` is not recorded with an extra `dir_path` field.
+- Argument fidelity is preserved in both stderr and per-stage logs: recorded tool inputs keep the names supplied by the agent, and Harness Pilot does not add synthetic canonical fields. Known tools may still render a curated summary using canonical labels, while unknown tools echo their original argument names. For example, an OpenCode shell call with `command` and `cwd` is not recorded with an extra `dir_path` field.
 
 - **TodoWrite** entries list every item with its full subject text — no truncation on item count or subject length.
 - **Task** (subagent dispatch) prints the full `description` and `prompt` with `subject` as a rendered field. When an adapter maps a subagent tool through the Task formatter, the first-line label may still show the agent's name while the arguments include the complete prompt. For Cursor, a completed task call can also expose the subagent's nested assistant text, thinking, and tool calls before the outer task result. Empty, malformed, missing, or failed task results degrade safely; no content is fabricated, and the stage continues normally.
@@ -187,7 +187,7 @@ If skills are not restored after a crash (e.g., SIGKILL), automatic recovery run
 
 Global skills directories (`~/.claude/skills/`, etc.) are never modified.
 
-**Validation:** Entries in `disabled_skills` must not contain `/` or `\` and must not be `.` or `..`. Invalid entries cause hpilot to exit with an error at startup. Entries must match exact skill directory names, not skill set names.
+**Validation:** Entries in `disabled_skills` must not contain `/` or `\` and must not be `.` or `..`. Invalid entries cause Harness Pilot to exit with an error at startup. Entries must match exact skill directory names, not skill set names.
 
 See [Configuration Reference](/configuration.html) for the `disabled_skills` field syntax and the default scaffold contents.
 
@@ -205,11 +205,11 @@ See [Configuration Reference](/configuration.html) for the `disabled_skills` fie
 
 ### Descendant Process Cleanup
 
-When the agent subprocess spawns long-running child processes (such as `npm run dev` or `vite preview`), hpilot terminates them automatically on both normal completion and interruption:
+When the agent subprocess spawns long-running child processes (such as `npm run dev` or `vite preview`), Harness Pilot terminates them automatically on both normal completion and interruption:
 
-- **Stage-level cleanup**: After each stage's agent exits, hpilot sends SIGTERM to the agent's entire process group, waits up to 2 seconds, then sends SIGKILL to any survivors. It then falls back to individually tracked child PIDs. This covers deeply nested descendants that share the agent's process group.
+- **Stage-level cleanup**: After each stage's agent exits, Harness Pilot sends SIGTERM to the agent's entire process group, waits up to 2 seconds, then sends SIGKILL to any survivors. It then falls back to individually tracked child PIDs. This covers deeply nested descendants that share the agent's process group.
 - **Command stages**: `SIGINT`, `SIGTERM`, and `hpilot cancel` terminate the command shell process group and its descendants. An interrupted command reports pipeline status `130` rather than consuming another retry.
-- **Pipeline-level safety net** (`hpilot run` only): After the full pipeline completes, hpilot walks the process tree to discover and terminate remaining descendants that escaped stage-level cleanup, such as a child that called `setpgid` to leave the agent's group. Daemon-submitted tasks rely on per-stage cleanup because the daemon may hold multiple accepted tasks while executing them serially.
+- **Pipeline-level safety net** (`hpilot run` only): After the full pipeline completes, Harness Pilot walks the process tree to discover and terminate remaining descendants that escaped stage-level cleanup, such as a child that called `setpgid` to leave the agent's group. Daemon-submitted tasks rely on per-stage cleanup because the daemon may hold multiple accepted tasks while executing them serially.
 
 Cleanup is best-effort: if a process exits between discovery and termination, no error is raised. All cleanup actions are logged to both stderr and the JSON log file under `.hpilot/logs/`.
 
@@ -217,22 +217,22 @@ Cleanup is best-effort: if a process exits between discovery and termination, no
 
 ## Native Harness Session History
 
-hpilot's `.hpilot/logs/` directory is a per-run diagnostic stream, not a session archive. hpilot clears it before every standalone run, daemon startup, and daemon task. Harness-owned conversations instead remain in each harness's normal native store, and hpilot does not copy transcript content between those stores.
+Harness Pilot's `.hpilot/logs/` directory is a per-run diagnostic stream, not a session archive. Harness Pilot clears it before every standalone run, daemon startup, and daemon task. Harness-owned conversations instead remain in each harness's normal native store, and Harness Pilot does not copy transcript content between those stores.
 
-`.hpilot/latest-session.json` contains only the latest captured harness session metadata, including the session identifier, stage, stage visit, adapter, workspace, and optional task, run, timestamp, model, effort, and goal-mode fields. hpilot uses it as the pointer for `--start-from --resume` when the selected adapter supports persisted continuation; it is not a transcript or a complete history index.
+`.hpilot/latest-session.json` contains only the latest captured harness session metadata, including the session identifier, stage, stage visit, adapter, workspace, and optional task, run, timestamp, model, effort, and goal-mode fields. Harness Pilot uses it as the pointer for `--start-from --resume` when the selected adapter supports persisted continuation; it is not a transcript or a complete history index.
 
-Native discovery uses the harness's own CLI, not hpilot. SDK-backed adapters can run without that CLI, but listing or direct access requires the corresponding CLI and its own authentication; run it with the same harness environment and workspace as the stage, such as `CODEX_HOME` or `CLAUDE_CONFIG_DIR`.
+Use the harness’s own CLI to find native sessions. SDK-backed adapters can run without that CLI, but listing or resuming sessions directly requires an authenticated CLI. Run it from the stage’s workspace with the same harness settings, such as `CODEX_HOME` or `CLAUDE_CONFIG_DIR`.
 
 | Harness | Native discovery | Direct access | Boundary |
 |---|---|---|---|
 | Claude | Run `claude --resume` from the stage workspace and use Ctrl+A for all projects | `claude --resume <session-id>` | Claude Code 2.1.220 accepted SDK transcripts by exact ID, but a live SDK session did not render in either isolated-config picker view; use direct access when the picker omits it |
 | Codex | `codex resume --all --include-non-interactive` | `codex resume <session-id>` | Use the explicit non-interactive listing for reliable discovery. The verified Codex 0.144.1 CLI also showed the SDK row in the plain picker, but picker filtering can vary by CLI version; the native row may present a title rather than the raw identifier, so confirm deterministic access by direct ID |
 | OpenCode | `opencode session list --standalone --format json` | `opencode session export --standalone <session-id>` to inspect privately; `hpilot run "task" --start-from <stage> --resume` to continue | V2 native SQLite remains in the same XDG data store; keep the same identity and roots. See the [verification report](/opencode-v2-verification.html). |
-| Cursor | `cursor-agent ls` | `cursor-agent --resume <session-id>` | An authenticated smoke confirmed native direct resume, while the CLI listing omitted the SDK-created agent; hpilot's own `--resume` still starts fresh |
+| Cursor | `cursor-agent ls` | `cursor-agent --resume <session-id>` | An authenticated smoke confirmed native direct resume, while the CLI listing omitted the SDK-created agent; Harness Pilot's own `--resume` still starts fresh |
 | Antigravity | ACP `session/list` can list conversations for a workspace | `agy --conversation <session-id>` | The verification report records which surfaces were exercised |
 | Mock | None | None | Mock sessions are not native harness sessions |
 
-Claude's picker is project-scoped by default and may additionally reflect native worktree or branch presentation rules. Always run it from the exact stage workspace first, then use Ctrl+A. Direct resume by the identifier is the deterministic fallback and does not require hpilot to write `history.jsonl`.
+Claude's picker is project-scoped by default and may additionally reflect native worktree or branch presentation rules. Always run it from the exact stage workspace first, then use Ctrl+A. Direct resume by the identifier is the deterministic fallback and does not require Harness Pilot to write `history.jsonl`.
 
 When checking a session without continuing it, use the picker's displayed quit control and exit a directly resumed conversation before sending a prompt. In the verified Codex picker, Ctrl+C quits while Esc starts a new conversation. If you use `opencode session export --standalone` to confirm addressability, redirect its output to a private file so transcript content is not displayed or recorded in public evidence.
 

@@ -6,30 +6,30 @@ title: Claude Code Harness Guide
 
 > **Audience: Users** — Operators configuring or troubleshooting the Claude Code harness adapter.
 
-The Claude Code adapter enables `hpilot` to use Claude as a pipeline agent via the `claude-agent-sdk` Python package. hpilot runs the SDK in-process and explicitly directs it to the standalone `claude` executable through the SDK's public CLI-path option.
+The Claude Code adapter enables Harness Pilot to use Claude as a pipeline agent via the `claude-agent-sdk` Python package. Harness Pilot runs the SDK in-process and explicitly directs it to the standalone `claude` executable through the SDK's public CLI-path option.
 
-An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort` is passed to the SDK after normalization. hpilot does not impose an effort vocabulary; the SDK and selected model decide validity. A synchronous SDK option rejection ends the stage on its first attempt. Later SDK iteration and transport failures remain retryable and surface their SDK diagnosis separately from the preserved transcript. Omitting effort preserves the SDK default.
+An effort resolved from global `model_effort` or `stage_overrides.<stage>.effort` is passed to the SDK after normalization. Harness Pilot does not impose an effort vocabulary; the SDK and selected model decide validity. A synchronous SDK option rejection ends the stage on its first attempt. Later SDK iteration and transport failures remain retryable and surface their SDK diagnosis separately from the preserved transcript. Omitting effort preserves the SDK default.
 
 ---
 
 ## Configuration and Setup
 
 ### Prerequisites
-- The `claude-agent-sdk` Python package (`>=0.2.87`) is included as a standard hpilot dependency. The minimum version provides the `ThinkingConfigAdaptive` and `ThinkingDisplay` options needed for summarized thinking.
+- The `claude-agent-sdk` Python package (`>=0.2.87`) is included as a standard Harness Pilot dependency. The minimum version provides the `ThinkingConfigAdaptive` and `ThinkingDisplay` options needed for summarized thinking.
 - A standalone Claude Code CLI must be on `PATH`; verify it with `claude --version`.
-- Authentication is handled by Claude Code through the SDK. hpilot passes SDK `setting_sources` for user, project, and local settings, so Claude Code loads `~/.claude/settings.json`, project `.claude/settings.json`, `.claude/settings.local.json`, normal environment variables, and existing Claude Code login credentials.
+- Authentication is handled by Claude Code through the SDK. Harness Pilot passes SDK `setting_sources` for user, project, and local settings, so Claude Code loads `~/.claude/settings.json`, project `.claude/settings.json`, `.claude/settings.local.json`, normal environment variables, and existing Claude Code login credentials.
 - `hpilot doctor` verifies that the SDK is importable and the standalone CLI is on `PATH`; Claude authentication failures are surfaced by the SDK when a Claude stage starts.
 
 ### Headless and Autonomous Operation
 - The Claude adapter uses the SDK's `bypassPermissions` permission mode for fully autonomous operation.
 - Disallowed tools (including `EnterPlanMode`, `ExitPlanMode`, and `AskUserQuestion`) are passed through SDK options to prevent interactive prompts that would block automation.
 - Claude stages request adaptive thinking with summarized display by default so supported models can emit SDK-provided thinking summaries. Visible assistant text still renders as `reply:` events; only true thinking blocks render as `thinking:`.
-- Run hpilot as the account that normally uses Claude Code. Claude Code may refuse autonomous permissions for a root account.
+- Run the `hpilot` command as the account that normally uses Claude Code. Claude Code may refuse autonomous permissions for a root account.
 
 ### Settings and evaluation
 
 The Claude adapter does not patch `.claude/settings.json` or install Claude Code callbacks:
-- Contract enforcement and verifier decisions remain hpilot-owned. hpilot evaluates each completed SDK turn while the session is alive and sends a focused continuation prompt when the result is blocked.
+- Harness Pilot enforces contracts and makes verifier decisions. Harness Pilot evaluates each completed SDK turn while the session is alive and sends a focused continuation prompt when the result is blocked.
 - Read-only path enforcement uses the shared Git-backed guard to detect protected Git-visible changes without restoring them.
 - The final reply and contract result are returned after the SDK session exits; blocking decisions are evaluated between turns while the session remains alive.
 
@@ -43,7 +43,7 @@ The Claude adapter does not patch `.claude/settings.json` or install Claude Code
 ## Troubleshooting
 
 ### Claude stage reports missing authentication
-hpilot does not duplicate Claude Code's authentication resolution during preflight. Set credentials in the normal Claude Code locations, then rerun the stage. Supported locations include shell environment variables, `env` entries in Claude settings files, and existing `claude login` credentials.
+Harness Pilot does not duplicate Claude Code's authentication resolution during preflight. Set credentials in the normal Claude Code locations, then rerun the stage. Supported locations include shell environment variables, `env` entries in Claude settings files, and existing `claude login` credentials.
 
 ### Stage fails with read-only path violation
 If a stage modifies a file matching its `read_only_paths` configuration, the protected modification remains in place and the stage fails. Adjust the stage's `read_only_paths` or prompt to avoid writing to protected paths.
@@ -54,7 +54,7 @@ If a stage modifies a file matching its `read_only_paths` configuration, the pro
 
 ### Log event classification
 - Visible assistant text (Claude `TextBlock`) renders as `reply:` events. Multiline replies appear with a blank line before the indented body; each content line keeps its original leading whitespace from the agent output, so code blocks, nested lists, and other indented structures keep their shape. Single-line replies use the inline format `reply: text`.
-- True model thinking (Claude `ThinkingBlock`) renders as `thinking:` events with the same blank-line-and-indent format and per-line leading-whitespace preservation. Visible text is never labeled `thinking:`. hpilot requests summarized thinking from the SDK by default; simple prompts may still omit thinking entirely.
+- True model thinking (Claude `ThinkingBlock`) renders as `thinking:` events with the same blank-line-and-indent format and per-line leading-whitespace preservation. Visible text is never labeled `thinking:`. Harness Pilot requests summarized thinking from the SDK by default; simple prompts may still omit thinking entirely.
 - See [Runtime and Daemon (User Guide)](../runtime-user.md#live-stderr-output) for the full log format reference.
 
 ### Daemon cancellation
@@ -68,4 +68,4 @@ The Claude adapter runs in-process via a background thread. When you run `hpilot
 
 ## Native session discovery
 
-Claude SDK transcripts remain in Claude's normal project store and hpilot does not add entries to Claude's history index. The same standalone `claude` executable used by the SDK provides native inspection. Start with `claude --resume` in the exact stage workspace and use Ctrl+A to show all projects. In the verified Claude Code 2.1.220 environment, a live hpilot SDK session was omitted from both picker views even though the SDK session API found the transcript; `claude --resume <session-id>` opened that same session successfully. Treat direct resume using `.hpilot/latest-session.json` as the verified boundary when the picker omits an SDK session; other Claude Code versions may differ. Project and worktree scoping can also hide native sessions, so picker absence alone does not mean the transcript was deleted.
+Claude SDK transcripts remain in Claude's normal project store and Harness Pilot does not add entries to Claude's history index. The same standalone `claude` executable used by the SDK provides native inspection. Start with `claude --resume` in the exact stage workspace and use Ctrl+A to show all projects. In the verified Claude Code 2.1.220 environment, a live Harness Pilot SDK session was omitted from both picker views even though the SDK session API found the transcript; `claude --resume <session-id>` opened that same session successfully. Treat direct resume using `.hpilot/latest-session.json` as the verified boundary when the picker omits an SDK session; other Claude Code versions may differ. Project and worktree scoping can also hide native sessions, so picker absence alone does not mean the transcript was deleted.

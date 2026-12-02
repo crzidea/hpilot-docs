@@ -12,7 +12,7 @@ title: Daemon and Process Troubleshooting
 
 ### `Daemon not reachable at unix:///.../.hpilot/run/daemon.sock`
 
-The command selected the canonical current workspace and no hpilot WebSocket daemon answered at its Unix socket. Start it from that workspace with `hpilot serve`. A client in a sibling or subdirectory intentionally does not discover a parent daemon; change to the daemon workspace or pass its absolute `--socket` path.
+The command selected the canonical current workspace and no Harness Pilot WebSocket daemon answered at its Unix socket. Start it from that workspace with `hpilot serve`. A client in a sibling or subdirectory intentionally does not discover a parent daemon; change to the daemon workspace or pass its absolute `--socket` path.
 
 For explicit TCP migration, configure `server.transport: tcp` or supply a TCP flag to every participating command:
 
@@ -21,11 +21,11 @@ hpilot serve --host 127.0.0.1 --port 9000
 hpilot status --host 127.0.0.1 --port 9000
 ```
 
-There is no Unix-to-TCP fallback or dual listener. For `path is ... encoded bytes`, create a shorter private `0700` directory and pass `--socket`, or use explicit TCP. For a missing custom parent, create exactly that directory as the invoking user with mode `0700`. For unsafe permissions, foreign ownership, a symlink, a regular file, an unrecorded socket, or an active service, correct the named conflict rather than deleting runtime ownership records. After an owned crash, restart normally: hpilot reclaims only a matching recorded inactive socket while holding both lifecycle locks.
+There is no Unix-to-TCP fallback or dual listener. For `path is ... encoded bytes`, create a shorter private `0700` directory and pass `--socket`, or use explicit TCP. For a missing custom parent, create exactly that directory as the invoking user with mode `0700`. For unsafe permissions, foreign ownership, a symlink, a regular file, an unrecorded socket, or an active service, correct the named conflict rather than deleting runtime ownership records. After an owned crash, restart normally: Harness Pilot reclaims only a matching recorded inactive socket while holding both lifecycle locks.
 
 ### Accepted task stream reports unknown status
 
-After `run_accepted`, hpilot makes three bounded cursor-based resume attempts. If all fail, `submit` reports that the named task status is unknown and exits non-zero without a traceback. Do not resubmit immediately: the original task may still be running. Restore daemon connectivity and use `hpilot status --task-id <id>` or `hpilot attach <id>`; inspect `.hpilot/logs/services/daemon.jsonl` for connection context. A batch leaves the current and later plans pending in this state.
+After `run_accepted`, Harness Pilot makes three bounded cursor-based resume attempts. If all fail, `submit` reports that the named task status is unknown and exits non-zero without a traceback. Do not resubmit immediately: the original task may still be running. Restore daemon connectivity and use `hpilot status --task-id <id>` or `hpilot attach <id>`; inspect `.hpilot/logs/services/daemon.jsonl` for connection context. A batch leaves the current and later plans pending in this state.
 
 ### `nested_task_rejected` when submitting
 
@@ -43,15 +43,15 @@ You submitted a new task from a directory that already has a running daemon task
 
 ### Agent-spawned processes remain after pipeline finishes
 
-hpilot terminates descendant processes at two points: after each stage (process group kill plus individual PID fallback) and after the full pipeline (process-tree sweep). If a process survives both:
+Harness Pilot terminates descendant processes at two points: after each stage (process group kill plus individual PID fallback) and after the full pipeline (process-tree sweep). If a process survives both:
 
 - Check disposable `.hpilot/logs/hpilot.log.jsonl` for entries with `"status": "Cleanup"` — these show which PIDs were targeted and whether SIGTERM/SIGKILL was sent.
 - A process that called `setpgid` or `setsid` to leave the agent's process group and was then reparented to init (because its parent exited) may not be discoverable by the pipeline-level sweep. This is a known limitation.
-- To check for remaining processes: `ps aux | grep -E 'vite|npm|node'` or use `psutil` to walk the process tree from the hpilot process.
+- To check for remaining processes: `ps aux | grep -E 'vite|npm|node'` or use `psutil` to walk the process tree from the Harness Pilot process.
 
 ### Cleanup logs show "already exited" messages
 
-This is normal and expected. When a process exits between discovery and termination, hpilot logs a warning and continues. These messages confirm best-effort cleanup is working correctly.
+This is normal and expected. When a process exits between discovery and termination, Harness Pilot logs a warning and continues. These messages confirm best-effort cleanup is working correctly.
 
 ---
 
@@ -83,7 +83,7 @@ This is intended. `--start-from` and `--resume` apply only to the first plan sub
 
 While `submit --path` is running, `hpilot end --after <stage>` or `hpilot end --before <stage>` is an operator halt, not a per-plan boundary. The current plan remains in the source directory, later plans are not submitted, and the batch exits successfully with status `0`. Re-run the batch when you want to process the retained plan.
 
-If the active task has already passed the requested stage, it cannot reach that stage boundary. hpilot lets the task finish, moves its completed plan to `completed/`, and carries the boundary into the next submitted task. Thus `hpilot end --before Plan` during Commit finishes the current Commit task, creates task 2, and halts task 2 before its Plan stage executes; the second plan stays pending in the source directory.
+If the active task has already passed the requested stage, it cannot reach that stage boundary. Harness Pilot lets the task finish, moves its completed plan to `completed/`, and carries the boundary into the next submitted task. Thus `hpilot end --before Plan` during Commit finishes the current Commit task, creates task 2, and halts task 2 before its Plan stage executes; the second plan stays pending in the source directory.
 
 Submit-time `submit --end-after` and `submit --end-before` boundaries also stop the batch when reached, leaving the current and later plans pending. Run `hpilot end --clear` before the runner commits the boundary decision to let the current task complete and move to `completed/`, then drop the boundary for later plans in that batch process. The clear is best-effort near a stage boundary and does not change flags for a new `submit --path` invocation.
 
@@ -99,7 +99,7 @@ If a Markdown plan exists but the command still reports no ready files, it may h
 
 ### A changing plan was deferred
 
-A deferral message means the plan's size or modification time changed, or the file disappeared, between the two readiness observations. hpilot does not read or queue that candidate. It can join a later scan after it becomes stable.
+A deferral message means the plan's size or modification time changed, or the file disappeared, between the two readiness observations. Harness Pilot does not read or queue that candidate. It can join a later scan after it becomes stable.
 
 When the active queue is exhausted, only one final bounded scan is required. If the file is still unstable then, the command exits normally rather than watching forever. Run `submit --path` again after the file is complete.
 

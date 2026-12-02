@@ -4,7 +4,7 @@ title: Testing Reference
 
 # Testing Reference
 
-> **Audience: Developers** — Contributors modifying or testing the `hpilot` codebase.
+> **Audience: Developers** — Contributors modifying or testing the Harness Pilot codebase.
 
 This guide covers the test suite, end-to-end smoke tests, the mock LLM API server, and Unix daemon fixtures.
 
@@ -42,7 +42,7 @@ For a dedicated verify-stage smoke test that runs from `Review Plan` through `Ve
 scripts/e2e-verify-smoke.sh [--harness claude]
 ```
 
-This is the preferred CI smoke test for exercising hpilot's verify-stage contract and routing infrastructure.
+This is the preferred CI smoke test for exercising Harness Pilot's verify-stage contract and routing infrastructure.
 - By default it uses `harness: mock` (no external binaries or API keys needed).
 - Pass `--harness claude` to exercise the Claude Code adapter path with all LLM calls still routed through the mock API server.
 - Creates a fresh workspace under `.tmp/e2e-verify/` and points the verifier to the mock API (does not touch `~/.hpilot/config.yaml`).
@@ -70,7 +70,7 @@ python3 scripts/.e2e_mock_llm_api.py \
 ```
 
 The server prints its URL to stdout on startup. Point the verifier at that URL and use any string as the API key.
-- The mock server's `--hook-mode allow` flag causes all verifier calls to return `approve`; use `--hook-mode block` for `block` decisions. This flag controls mock verifier responses and is unrelated to hpilot's removed agent-hook runtime.
+- The mock server's `--hook-mode allow` flag causes all verifier calls to return `approve`; use `--hook-mode block` for `block` decisions. This flag controls mock verifier responses and is unrelated to Harness Pilot's removed agent-hook runtime.
 - Stage-agent calls are routed by stage name extracted from the prompt. Provide a JSON config file mapping stage names to response strings.
 
 Example config JSON:
@@ -105,6 +105,6 @@ Start a foreground daemon owned by the fixture with `scripts/unix-daemon-review-
 
 Stop a fixture with `scripts/unix-daemon-review-fixture.sh stop BASE a`. Simulate an ungraceful exit only with `scripts/unix-daemon-review-fixture.sh crash BASE a`; this sends `SIGKILL` solely to the exact PID recorded by that fixture and never scans for processes or removes a daemon lock. Restart with `start` to exercise recorded stale-socket recovery. After a crash, replacement-safe cleanup can be inspected with the focused `tests/unit/test_unix_socket_lifecycle.py` scenarios; connection loss, replay gaps, accepted-task non-resubmission, and pending batch behavior are deterministic in `tests/unit/test_client_reconnect.py` and `tests/unit/test_batch_submit.py`. Run those tests directly rather than disrupting the active workspace daemon.
 
-Use `scripts/unix-daemon-review-fixture.sh cleanup BASE` only after all fixture-owned daemons have stopped. Cleanup consults each recorded child handle and removes only the supplied disposable base. Never point the fixture at a live project, signal PID 1 or PID 2, scan and signal hpilot processes, or delete `.hpilot/daemon.lock`.
+Use `scripts/unix-daemon-review-fixture.sh cleanup BASE` only after all fixture-owned daemons have stopped. Cleanup consults each recorded child handle and removes only the supplied disposable base. Never point the fixture at a live project, signal PID 1 or PID 2, scan and signal Harness Pilot processes, or delete `.hpilot/daemon.lock`.
 
 Focused lifecycle regressions in `tests/unit/test_unix_socket_lifecycle.py` and `tests/unit/test_unix_daemon_transport.py` cover replacement sockets during failed startup, cleanup errors releasing endpoint locks, symlinked default runtime directories, and coordinated teardown after either listener fails. These tests use disposable paths and in-process fault injection.

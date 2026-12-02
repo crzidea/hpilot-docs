@@ -4,9 +4,9 @@ title: Development
 
 # Development
 
-> **Audience: Developers** — Contributors modifying the hpilot source code.
+> **Audience: Developers** — Contributors modifying the Harness Pilot source code.
 
-If you are contributing to `hpilot`:
+If you are contributing to Harness Pilot:
 
 User-facing workflow or specification changes should be documented in tracked files under `docs/` and, when relevant, the README. Do not leave those changes only in local working directories such as `specs/` or `.hpilot/artifacts/`, because they are not part of the committed project history.
 

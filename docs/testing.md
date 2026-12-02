@@ -1,8 +1,8 @@
 ---
-title: Testing hpilot
+title: Testing Harness Pilot
 ---
 
-# Testing hpilot
+# Testing Harness Pilot
 
 > **Audience: Users** — Pipeline operators trying the mock harness and testing the daemon.
 
@@ -25,7 +25,7 @@ scripts/e2e-demo-simple-project.sh
 ```
 
 That script:
-- Creates a fresh temporary standalone workspace under `.tmp/e2e-demo-simple/` (isolated from the `hpilot` repository state).
+- Creates a fresh temporary standalone workspace under `.tmp/e2e-demo-simple/` (isolated from the Harness Pilot repository state).
 - Runs `hpilot init` inside that workspace.
 - Initializes a Git repository (when available).
 - Prints the exact `cd` and `hpilot` commands to run.
@@ -45,4 +45,4 @@ When `harness: mock` is set in the active global config, the pipeline uses the b
 
 ## Unix daemon verification
 
-Allocate short disposable workspaces with `scripts/unix-daemon-review-fixture.sh setup`, then use its recorded launch and cleanup handles as documented in [Testing and development](testing-dev.md#unix-daemon-review-fixtures). Verify that two default workspaces are simultaneously reachable through distinct `0600` sockets while an owned dummy process occupies TCP 8765, and confirm no hpilot TCP listener exists. Repeat command protocol cases with explicit TCP and verify there is exactly one daemon listener in either mode.
+Allocate short disposable workspaces with `scripts/unix-daemon-review-fixture.sh setup`, then use its recorded launch and cleanup handles as documented in [Testing and development](testing-dev.md#unix-daemon-review-fixtures). Verify that two default workspaces are simultaneously reachable through distinct `0600` sockets while an owned dummy process occupies TCP 8765, and confirm no Harness Pilot TCP listener exists. Repeat command protocol cases with explicit TCP and verify there is exactly one daemon listener in either mode.

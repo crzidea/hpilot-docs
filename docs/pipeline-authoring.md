@@ -18,15 +18,15 @@ These constraints are non-negotiable and will block execution if violated:
 6.  **Tracked Documentation:** Copy durable usage and workflow guidance into tracked files under `docs/` and, when relevant, `README.md`. Do not leave guidance only in ignored directories.
 7.  **No Route Instructions in `prompt`:** Contract guidance is appended automatically after the rendered prompt and injection appendix. Do not author route instructions, artifact emit directives, or judgment directives in `prompt`. Behavioral constraints may refer to a status, such as prohibiting `APPROVED` after the stage edits files.
 8.  **Contract Artifact Status Key:** Contract artifacts must use capitalized `Status`. Lowercase `status` is rejected.
-9.  **Artifact corrections.** When a contract artifact is missing or invalid, the correction names the artifact path and tells the agent how to write a valid result. For a readable YAML mapping, hpilot reports the task, status, and field issues it can identify together. Only fields required by the selected route belong alongside `Status` and, when configured, `Completed Tasks`.
-10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. hpilot uses stage names in generated artifact and log paths.
+9.  **Artifact corrections.** When a contract artifact is missing or invalid, the correction names the artifact path and tells the agent how to write a valid result. For a readable YAML mapping, Harness Pilot reports the task, status, and field issues it can identify together. Only fields required by the selected route belong alongside `Status` and, when configured, `Completed Tasks`.
+10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. Harness Pilot uses stage names in generated artifact and log paths.
 11. **Contract Schema:** A stage `contract` accepts only `fields`, `field_definitions`, `field_descriptions`, `required_tasks`, and `routes`; unknown keys are rejected at load time with a message naming the offending field(s).
 
 ## Pipeline-wide instructions
 
-For an agent stage, `max_retries` is the total budget of completed agent turns in one stage visit. The first turn and every in-session continuation each use one slot; a failed launch before a completed turn also uses one slot. Once the budget is exhausted, hpilot reports the stage failure without sending another repair prompt. A new routed visit follows the stage's existing retry-counter rules.
+For an agent stage, `max_retries` is the total budget of completed agent turns in one stage visit. The first turn and every in-session continuation each use one slot; a failed launch before a completed turn also uses one slot. Once the budget is exhausted, Harness Pilot reports the stage failure without sending another repair prompt. A new routed visit follows the stage's existing retry-counter rules.
 
-When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. hpilot prepends the resulting `<instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, hpilot-only scope, diagnostics, and the distinction between advisory instructions and write enforcement.
+When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. Harness Pilot prepends the resulting `<instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, scope within Harness Pilot, diagnostics, and the distinction between advisory instructions and write enforcement.
 
 ## Command stages
 
@@ -63,7 +63,7 @@ Literal braces must be doubled. For example, write <code v-pre>awk '{{print $1}}
 
 Exit zero succeeds. Non-zero exits and start or placeholder-rendering failures use the normal retry cap. Combined stdout and stderr are stored without rewriting in `.hpilot/logs/stages/<stage>.jsonl` and mirrored to stderr with stage and command attribution. A command-only effective slice needs no objective, coding agent, agent executable, or verifier API key.
 
-Command stages cannot participate in routing cycles. Unlike harness-backed stages, they cannot declare `max_iterations`, so hpilot rejects direct and indirect command-stage cycles while loading the pipeline.
+Command stages cannot participate in routing cycles. Unlike harness-backed stages, they cannot declare `max_iterations`, so Harness Pilot rejects direct and indirect command-stage cycles while loading the pipeline.
 
 ## Pipeline lifecycle hooks
 
@@ -90,7 +90,7 @@ stages:
 
 An omitted pipeline phase inherits its global command, a pipeline string replaces it, and a phase-level `null` disables it. An omitted, empty, or whole-mapping `null` pipeline section inherits both phases. Global and pipeline commands never run as an automatic chain.
 
-The plural name is distinct from the singular `verifier` mapping. A lifecycle field under an individual stage is rejected. Put conditional logic inside the script when only selected stages need an action. Each hook value is a literal shell command: hpilot does not render placeholders or otherwise interpret braces in it.
+The plural name is distinct from the singular `verifier` mapping. A lifecycle field under an individual stage is rejected. Put conditional logic inside the script when only selected stages need an action. Each hook value is a literal shell command: Harness Pilot does not render placeholders or otherwise interpret braces in it.
 
 ```mermaid
 flowchart TD
@@ -110,7 +110,7 @@ flowchart TD
     M -->|failure| F
 ```
 
-The commands run from the pipeline workspace on every retry and routed revisit. Attempt numbers are one-based within a visit. Iteration numbers are one-based across visits, and retries keep the same iteration number. hpilot reloads global defaults and resolves one immutable pair before each attempt. An edit during an attempt cannot change that attempt's after hook; the edit applies at the next attempt boundary.
+The commands run from the pipeline workspace on every retry and routed revisit. Attempt numbers are one-based within a visit. Iteration numbers are one-based across visits, and retries keep the same iteration number. Harness Pilot reloads global defaults and resolves one immutable pair before each attempt. An edit during an attempt cannot change that attempt's after hook; the edit applies at the next attempt boundary.
 
 Both phases define all of these variables:
 
@@ -258,7 +258,7 @@ Run `hpilot validate --show-guidance` to preview the full guidance for your conf
 | `injections` | `list[str]` | No | Contract fields to promote into the selected target stage's latest routed context. Default `[]`. |
 | `ignore_max_iterations` | `bool` | No | When `true`, prevents `max_iterations_next_stage` from replacing this route on the limiting completion. Default `false`. |
 
-Nonempty injected fields appear after the target stage's authored prompt as a single `<handoff>` block headed `Messages from previous stage:`. hpilot retains their configured order, field headings, and text; it omits the block when the selected fields contain no messages. Template variables such as `{latest_contract_findings}` still expose the plain field value.
+Nonempty injected fields appear after the target stage's authored prompt as a single `<handoff>` block headed `Messages from previous stage:`. Harness Pilot retains their configured order, field headings, and text; it omits the block when the selected fields contain no messages. Template variables such as `{latest_contract_findings}` still expose the plain field value.
 
 `ignore_max_iterations` accepts only a YAML boolean. Quoted strings and integers are rejected, as are unknown route keys. An ignoring route may target another stage or terminate, but it cannot route directly back to its containing stage because that would bypass the stage's maximum iteration limit indefinitely. The field is accepted but inert on a stage without `max_iterations`.
 
@@ -660,7 +660,7 @@ If the same artifact also omits `Summary` under `IMPLEMENTATION_COMPLETE`, the c
 - Post-run verifier evaluation is independent of `read_only_paths`.
 - If a `read_only_paths` pattern matches a `keep_artifacts` entry for the same stage, a warning is emitted at config validation time.
 
-When a stage lists protected paths, hpilot adds a `<read_only_paths>` block after the stage prompt and any `<handoff>`. The block tells the agent to leave matching files untouched and lists each pattern on its own line. Any retry feedback and contract guidance follow the closing tag.
+When a stage lists protected paths, Harness Pilot adds a `<read_only_paths>` block after the stage prompt and any `<handoff>`. The block tells the agent to leave matching files untouched and lists each pattern on its own line. Any retry feedback and contract guidance follow the closing tag.
 
 **Event logging:** Post-run verifier and contract events are recorded in `.hpilot/logs/evaluation-events.jsonl`. Adapter stage logs contain read-only enforcement failures.
 

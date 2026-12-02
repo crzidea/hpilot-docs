@@ -6,7 +6,7 @@ title: Adding a harness adapter
 
 > **Audience: Developers** — Contributors implementing or reviewing harness adapters.
 
-An adapter translates one agent runtime into hpilot's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
+An adapter translates one agent runtime into Harness Pilot's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
 
 ## Required surface
 
@@ -20,7 +20,7 @@ Implement an `AgentAdapter` and register its descriptor in `hpilot.adapters.regi
 
 `HarnessCapabilities` advertises behavior. Do not add harness-name conditionals to pipeline code; keep transport-specific behavior inside the adapter.
 
-`supports_model_effort` is structural: it declares that the adapter can carry `HarnessLaunchRequest.effort` to its harness. It never declares an effort vocabulary. Do not add adapter or provider effort allowlists to hpilot; forward normalized values and let the harness or provider decide validity.
+`supports_model_effort` is structural: it declares that the adapter can carry `HarnessLaunchRequest.effort` to its harness. It never declares an effort vocabulary. Do not add adapter or provider effort allowlists to Harness Pilot; forward normalized values and let the harness or provider decide validity.
 
 Raise `HarnessConfigurationError` only for deterministic configuration rejection that another identical attempt cannot repair. Preserve the canonical harness name and native diagnosis. Transient transport, timeout, rate-limit, server, authentication, contract, artifact, and hook failures must remain ordinary retryable failures. If an adapter uses a worker thread, carry the typed exception back to the pipeline thread before broad exception fallback.
 

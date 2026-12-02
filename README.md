@@ -1,11 +1,11 @@
-# hpilot-docs
+# Harness Pilot Documentation Site
 
-Static documentation site for [hpilot](https://github.com/crzidea/hpilot), built with [VitePress](https://vitepress.dev) and deployed to [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/).
+Static documentation site for [Harness Pilot](https://github.com/crzidea/hpilot), built with [VitePress](https://vitepress.dev) and deployed to [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/).
 
 ## Prerequisites
 
 - Node.js 22+ and npm
-- For local documentation edits, the `hpilot` repository checked out at `../hpilot/` (as in the hpilot-workspace layout)
+- For local documentation edits, the Harness Pilot repository checked out at `../hpilot/` (as in the Harness Pilot workspace)
 
 ## Quick Start
 
@@ -49,7 +49,7 @@ When you add or rename pages under `../hpilot/docs/`, update the sidebar and top
 
 The sync script automatically handles links that escape the docs tree:
 
-- `../README.md` link references are converted to the hpilot GitHub repository URL.
+- `../README.md` link references are converted to the Harness Pilot GitHub repository URL.
 - All internal `.md` links are converted to VitePress `.html` paths.
 
 ## Cloudflare Workers Deployment

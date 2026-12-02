@@ -6,7 +6,7 @@ title: Troubleshooting Index
 
 > **Audience: Users** — Pipeline operators encountering issues.
 
-This section provides troubleshooting guides for `hpilot`. Choose a category below to find solutions to common issues:
+This section provides troubleshooting guides for Harness Pilot. Choose a category below to find solutions to common issues:
 
 ## Troubleshooting Categories
 
