@@ -6,11 +6,11 @@ title: Adding a harness adapter
 
 > **Audience: Developers** — Contributors implementing or reviewing harness adapters.
 
-An adapter translates one agent runtime into Cybervisor's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
+An adapter translates one agent runtime into hpilot's common launch, streaming, cancellation, and post-run evaluation interfaces. Pipeline orchestration, retries, routing, contract validation, and verifier policy stay in shared modules.
 
 ## Required surface
 
-Implement an `AgentAdapter` and register its descriptor in `cybervisor.adapters.registry`. The adapter must provide:
+Implement an `AgentAdapter` and register its descriptor in `hpilot.adapters.registry`. The adapter must provide:
 
 - command or SDK launch through `start(request)`
 - cancellation and wait semantics through its execution handle
@@ -20,7 +20,7 @@ Implement an `AgentAdapter` and register its descriptor in `cybervisor.adapters.
 
 `HarnessCapabilities` advertises behavior. Do not add harness-name conditionals to pipeline code; keep transport-specific behavior inside the adapter.
 
-`supports_model_effort` is structural: it declares that the adapter can carry `HarnessLaunchRequest.effort` to its harness. It never declares an effort vocabulary. Do not add adapter or provider effort allowlists to Cybervisor; forward normalized values and let the harness or provider decide validity.
+`supports_model_effort` is structural: it declares that the adapter can carry `HarnessLaunchRequest.effort` to its harness. It never declares an effort vocabulary. Do not add adapter or provider effort allowlists to hpilot; forward normalized values and let the harness or provider decide validity.
 
 Raise `HarnessConfigurationError` only for deterministic configuration rejection that another identical attempt cannot repair. Preserve the canonical harness name and native diagnosis. Transient transport, timeout, rate-limit, server, authentication, contract, artifact, and hook failures must remain ordinary retryable failures. If an adapter uses a worker thread, carry the typed exception back to the pipeline thread before broad exception fallback.
 
@@ -44,7 +44,7 @@ class StageEvaluationContext:
 Use the context passed by the pipeline. Do not reconstruct stage state from a runtime file and do not edit an agent's persistent settings. A normal adapter implementation is a thin call to the shared evaluator:
 
 ```python
-from cybervisor.evaluation.reply import evaluate_stage_reply
+from hpilot.evaluation.reply import evaluate_stage_reply
 
 def evaluate_reply(
     self,
@@ -61,9 +61,9 @@ def evaluate_reply(
     )
 ```
 
-The shared evaluator validates the active contract first and then asks the configured verifier for a structured `approve` or `block` decision. Malformed responses use structured-output recovery; unavailable verification fails safely. Evaluation events append directly to `.cybervisor/logs/evaluation-events.jsonl`.
+The shared evaluator validates the active contract first and then asks the configured verifier for a structured `approve` or `block` decision. Malformed responses use structured-output recovery; unavailable verification fails safely. Evaluation events append directly to `.hpilot/logs/evaluation-events.jsonl`.
 
-Verifier endpoint, model, and API-key configuration belongs in `~/.cybervisor/config.yaml`; never persist verifier secrets in a workspace. The evaluation context and event records contain only non-secret stage metadata.
+Verifier endpoint, model, and API-key configuration belongs in `~/.hpilot/config.yaml`; never persist verifier secrets in a workspace. The evaluation context and event records contain only non-secret stage metadata.
 
 Adapters that support conversational continuation translate a blocking `AgentDecision` with `continuation_message_for_decision()` and resume their existing session. Final-attempt behavior is available as `context.is_final_attempt`.
 
@@ -72,7 +72,7 @@ Adapters that support conversational continuation translate a blocking `AgentDec
 Read-only enforcement is separate from reply evaluation:
 
 - Claude, Codex, Cursor, and Antigravity use the shared Git-backed guard.
-- OpenCode converts protected paths into process-local native permission rules.
+- OpenCode emits ordered native V2 root/agent/session permissions, preserving denies after ask normalization. Known MCP file-write requests use actual-path native admission; arbitrary shell access is not a security boundary. See the [adapter lifecycle](https://github.com/crzidea/hpilot/blob/main/src/hpilot/adapters/opencode/README.md) and [verification gates](/opencode-v2-verification.html).
 
 Enforcement must never mutate persistent user settings. Preserve adapter-local permission configuration in the launched process only.
 

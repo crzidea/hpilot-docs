@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const SOURCE = path.resolve(__dirname, "..", "..", "cybervisor", "docs");
+const SOURCE = path.resolve(__dirname, "..", "..", "hpilot", "docs");
 const DEST = path.resolve(__dirname, "..", "docs");
 
 if (!fs.existsSync(SOURCE)) {
@@ -36,7 +36,7 @@ function readdirRecursive(dir) {
 function rewriteLinks(content, filePath) {
   content = content.replace(
     /\[([^\]]*)\]\(\.\.\/README\.md\)/g,
-    "[$1](https://github.com/crzidea/cybervisor)"
+    "[$1](https://github.com/crzidea/hpilot)"
   );
 
   content = content.replace(

@@ -6,11 +6,9 @@ title: Local Usage Metrics
 
 > **Audience: Users** — Pipeline operators reviewing local task history.
 
-Cybervisor records pipeline tasks and stage attempts in a local SQLite database. The default path is `~/.cybervisor/usage.sqlite3`.
+hpilot records pipeline tasks and stage attempts in a local SQLite database. The default path is `~/.hpilot/usage.sqlite3`.
 
-Set `CYBERVISOR_USAGE_DB` to use another path. This is useful for isolating automation and standalone end-to-end helpers from operator history. Recording is enabled by default, requires no service, and applies to both direct runs and daemon tasks.
-
-`cybervisor sandbox` automatically mounts the resolved usage database as a persistent read-write file, so tasks recorded by the sandbox daemon remain available to `cybervisor usage` on the host. A database path inside the already-persistent workspace needs no additional mount.
+Set `HPILOT_USAGE_DB` to use another path. This is useful for isolating automation and standalone end-to-end helpers from operator history. Recording is enabled by default, requires no service, and applies to both direct runs and daemon tasks.
 
 ## What is stored
 
@@ -33,18 +31,20 @@ Stage-attempt records contain:
   - provider-reported totals are not stored
   - reasoning is recorded but excluded from total because it is a subset of output
 
-OpenCode usage comes from the cumulative counters returned by OpenCode's session API, not from Cybervisor tokenization or the final assistant message. OpenCode reports reasoning separately, so Cybervisor includes that OpenCode-reported value in canonical output while retaining it in the reasoning field for visibility. The snapshot includes the root session and all descendant subagent sessions. Retry attempts use the difference between OpenCode's session-tree snapshots before and after the attempt.
+Antigravity records the token counters in each completed ACP prompt response. Input and cache reads are separate. The context-window meter reports current occupancy and is excluded from stage usage. Missing counters remain unknown.
 
-Cybervisor does not store prompts, responses, logs, API keys, or credentials. Deleting the database and its `-wal` and `-shm` companions safely removes the local history.
+OpenCode usage comes from the cumulative counters returned by OpenCode's session API, not from hpilot tokenization or the final assistant message. OpenCode reports reasoning separately, so hpilot includes that OpenCode-reported value in canonical output while retaining it in the reasoning field for visibility. The snapshot includes the root session and all descendant subagent sessions. Retry attempts use the difference between OpenCode's session-tree snapshots before and after the attempt. V2 native parent totals exclude child totals in the verified CLI, so each distinct session is counted once. If native reasoning is missing, canonical output and total remain unavailable rather than treating it as zero. Native USD estimates appear in per-turn stage-log usage records, not as a new cost field in this local statistics database; cancelled turns intentionally skip final usage waits.
 
-Rows recorded before the canonical total was introduced retain their original provider convention. Cybervisor does not silently rewrite historical rows. When Cybervisor opens an older usage database, it migrates the schema automatically. Pre-migration attempts have no recorded model effort and appear under `default` when grouped by effort.
+hpilot does not store prompts, responses, logs, API keys, or credentials. Deleting the database and its `-wal` and `-shm` companions safely removes the local history.
+
+Rows recorded before the canonical total was introduced retain their original provider convention. hpilot does not silently rewrite historical rows. When hpilot opens an older usage database, it migrates the schema automatically. Pre-migration attempts have no recorded model effort and appear under `default` when grouped by effort.
 
 ```mermaid
 flowchart LR
     A[run or daemon task] --> B[task record]
     B --> C[stage attempts]
     C --> D[(local SQLite)]
-    D --> E[cybervisor usage]
+    D --> E[hpilot usage]
     E --> F[filters and groups]
     F --> G[text report]
 ```
@@ -54,19 +54,19 @@ flowchart LR
 With no options, the command selects the current workspace, all recorded time, and groups attempts by stage and harness:
 
 ```bash
-cybervisor usage
+hpilot usage
 ```
 
 Common examples:
 
 ```bash
-cybervisor usage --all-workspaces --group-by workspace
-cybervisor usage --stage Implement --stage Verify
-cybervisor usage --harness codex --executor agent
-cybervisor usage --effort high --group-by model
-cybervisor usage --task-id TASK_ID --group-by task
-cybervisor usage --from 2026-07-01 --to 2026-07-31
-cybervisor usage --group-by date --period week
+hpilot usage --all-workspaces --group-by workspace
+hpilot usage --stage Implement --stage Verify
+hpilot usage --harness codex --executor agent
+hpilot usage --effort high --group-by model
+hpilot usage --task-id TASK_ID --group-by task
+hpilot usage --from 2026-07-01 --to 2026-07-31
+hpilot usage --group-by date --period week
 ```
 
 Repeated stage, harness, model, and effort filters use OR semantics within each category. Different categories are combined with AND. Workspace paths are resolved to canonical absolute paths. A task-ID query searches all workspaces unless `--workspace` is also supplied.
@@ -128,4 +128,4 @@ python3 scripts/prune-usage-test-rows.py --apply
 - other workspaces are reported and retained
 - `--extra-pattern` explicitly opts another workspace glob into deletion
 
-The `scripts/e2e-*.sh` helpers run outside pytest. Set `CYBERVISOR_USAGE_DB` before running them when their history should be isolated.
+The `scripts/e2e-*.sh` helpers run outside pytest. Set `HPILOT_USAGE_DB` before running them when their history should be isolated.

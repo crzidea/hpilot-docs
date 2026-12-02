@@ -4,91 +4,34 @@ title: Antigravity Harness Guide
 
 # Antigravity Harness Guide
 
-> **Audience: Users** — Operators configuring or troubleshooting the Antigravity harness adapter.
+> **Audience: Users** — Operators configuring or troubleshooting the Antigravity harness.
 
-Cybervisor forwards any normalized explicit effort through the native `agy --effort` flag; omitting effort leaves the CLI default untouched. The installed CLI and selected model decide validity. When startup stderr clearly reports an invalid CLI argument and no terminal stream result exists, the stage ends on its first attempt. Authentication failures and failures with a terminal result remain retryable.
-
-Cybervisor runs the official Antigravity CLI in headless mode. It requires `agy` version 1.1.8 or newer with `stream-json` output.
+hpilot runs the official Antigravity CLI as an Agent Client Protocol (ACP) server. Each stage starts `agy acp` in its workspace. hpilot sends prompts, receives updates, and cancels turns over the child’s standard input and output.
 
 ## Install and authenticate
 
-On macOS or Linux:
+Install the CLI on macOS or Linux, ensure `~/.local/bin` is on `PATH`, and run it once to sign in:
 
 ```bash
 curl -fsSL https://antigravity.google/cli/install.sh | bash
-```
-
-The installer normally places `agy` in `~/.local/bin`. Ensure that directory is on `PATH`, then launch the interactive client once:
-
-```bash
 agy
 ```
 
-Complete browser or device-flow sign-in and exit the client. Cybervisor does not install, upgrade, authenticate, or edit the persistent Antigravity settings file. Run `cybervisor doctor` after setup.
+Select `antigravity` and run `hpilot doctor`. The check opens an ACP connection in a temporary directory and negotiates protocol version 1 and session reattachment. It creates no conversation and sends no model prompt. Upgrade the CLI if the check fails because the installed executable lacks those capabilities.
 
-## Autonomous permission ownership
+## Stage settings
 
-Cybervisor launches managed stages with `--dangerously-skip-permissions`. This prevents an unattended run from waiting for an approval or silently skipping required work.
+- hpilot uses your existing Antigravity login and native conversation store. If the agent reports that sign-in is required, run `agy` interactively and then retry.
+- hpilot selects an explicit model from the session’s ACP configuration, then applies explicit reasoning effort using the choices advertised for that model. An omitted setting keeps the session default. An unsupported explicit setting fails the stage with a configuration error.
+- By default, hpilot allows one hour for session setup. Once the session is ready, each turn can run indefinitely, even during long stretches without output. To set a deadline, set `HPILOT_ANTIGRAVITY_PRINT_TIMEOUT` to a positive whole number of seconds. The limit applies separately to setup and to each turn. Values above 86,400 seconds are capped at 24 hours.
+- The child runs with `--dangerously-skip-permissions` for unattended work. The override applies to this process. hpilot still checks protected Git-visible files, stage contracts, and verifier decisions.
 
-Cybervisor remains responsible for the execution boundary:
+## Conversations and output
 
-- `read_only_paths` uses the shared Git-backed change guard.
-- Stage contracts validate required deliverables.
-- Verifier decisions control completion for stages without contracts.
+hpilot saves the session ID before sending the first prompt. When a completed turn needs a correction, hpilot sends the follow-up on that same connection. A new attempt reopens the saved session using `session/resume` or `session/load` and sends its continuation prompt. Each completed turn counts toward the stage’s attempt budget. If the saved session is missing, hpilot can start fresh once with the full stage instructions and retry feedback. Other failures, including authentication and timeouts, are reported separately.
 
-The command-line permission override applies only to the child process. Cybervisor never migrates or modifies `~/.gemini/antigravity-cli/settings.json`.
+In live output, hpilot joins streamed fragments into readable reply and thought messages. Each message appears when another message starts, a tool call or result appears, or the turn ends. If the turn is interrupted, hpilot prints the text received so far. Stage logs under `.hpilot/logs/stages/` keep the individual updates. When loading an earlier session, only the new turn’s replies go to the verifier. hpilot records token counts from the completed prompt result when the agent supplies them. The session’s context-window meter measures a different quantity.
 
-## Models, timeouts, and conversations
+A completed `end_turn` response goes to the stage evaluator. An interrupted connection, ACP error, or incomplete stop reason fails the turn. `hpilot cancel` requests ACP cancellation and gives the agent time to stop before terminating its process group and descendants. hpilot reports a requested cancellation with exit code 130.
 
-- A `stage_overrides` model value is passed verbatim with `--model`. An invalid value fails loudly; Cybervisor never substitutes a default.
-- Headless runs use a one-hour print timeout by default.
-- Set `CYBERVISOR_ANTIGRAVITY_PRINT_TIMEOUT` to a positive number of seconds to override it. Values above 86,400 seconds are capped.
-- When a contract or verifier blocks a completed turn, Cybervisor relaunches `agy` against the captured conversation with `--conversation <id>` and a focused continuation prompt. This repairs the stage in-session rather than immediately retrying the whole stage.
-- Eligible pipeline retries also resume the captured conversation. If the CLI explicitly reports that the conversation is unavailable, Cybervisor stops the continuation loop and uses the normal failure path. Authentication, model, permission, and timeout errors do not trigger a fresh conversation.
-- Each completed turn, including a conversation continuation, consumes one stage `max_retries` slot. The session stops when that budget is exhausted.
-
-## Live stream output
-
-Stage logs render the `stream-json` events that `agy` actually emits:
-
-- `tool call:` for every tool step, with its parameters.
-- `tool result received (...)` with a bounded summary. Output that spans multiple lines or exceeds 200 characters is reduced to a `<n> lines, <m> chars` count so one log entry stays on one line.
-- `reply:` for assistant text.
-- `agent error: ...` for CLI error steps, or `agent error reported (no detail)` when the step carries no message.
-
-Two limits come from the CLI itself, not from Cybervisor:
-
-- **No `thinking:` events.** The CLI reports reasoning only as a `usage.thinking_tokens` count and never streams the reasoning text. No CLI flag exposes it; `--effort` changes reasoning depth, not visibility.
-- **Replies arrive at the end.** The CLI attaches assistant text only to the final `agent_response` step. Intermediate steps carry usage totals with no text, so there is no running narration between tool calls.
-
-Full raw events are always retained in the stage JSONL log under `.cybervisor/logs/stages/`.
-
-## Cancellation
-
-`cybervisor cancel` or a foreground interrupt sends `SIGINT` to the real `agy` process group. The CLI gets a brief opportunity to emit an `INTERRUPTED` result, after which Cybervisor applies bounded termination and descendant cleanup. A Cybervisor-requested cancellation exits with status 130.
-
-## Troubleshooting
-
-### `agy` was not found
-
-Re-run the install command, add `~/.local/bin` to `PATH`, and verify:
-
-```bash
-agy --version
-```
-
-### Unsupported CLI or missing `stream-json`
-
-Cybervisor requires version 1.1.8 or newer. Re-run the official installer to upgrade. For a repackaged build with an unrecognized version string, `cybervisor doctor` checks `agy --help` for the required output capability.
-
-### Authentication failure
-
-Run `agy` interactively and complete sign-in. Headless Cybervisor stages close stdin and terminate any authentication prompt, so they fail with setup guidance instead of waiting for interactive login.
-
-### Non-`SUCCESS` result
-
-`ERROR`, `CANCELED`, `INTERRUPTED`, `INVALID`, `WAITING`, and `RUNNING` are failures even when `agy` exits with code 0. Review the CLI error and diagnostic tail shown by Cybervisor. A missing terminal result also fails the stage.
-
-## Native conversation discovery
-
-Antigravity stores conversations in its normal CLI store because Cybervisor inherits the ambient process environment and does not redirect the database. The verified CLI has no separate conversation-list command. Use the identifier from `.cybervisor/latest-session.json` with `agy --conversation <session-id>`; recognition of that exact identifier is the native discovery boundary. Exit without sending a prompt when inspecting only addressability.
+To inspect a captured conversation from the native CLI, use `agy --conversation <session-id>` with the ID from `.hpilot/latest-session.json`. For the latest native evidence, see the [verification report](/native-session-verification.html).

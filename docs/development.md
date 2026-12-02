@@ -4,13 +4,13 @@ title: Development
 
 # Development
 
-> **Audience: Developers** — Contributors modifying the cybervisor source code.
+> **Audience: Developers** — Contributors modifying the hpilot source code.
 
-If you are contributing to `cybervisor`:
+If you are contributing to `hpilot`:
 
-User-facing workflow or specification changes should be documented in tracked files under `docs/` and, when relevant, the README. Do not leave those changes only in local working directories such as `specs/` or `.cybervisor/artifacts/`, because they are not part of the committed project history.
+User-facing workflow or specification changes should be documented in tracked files under `docs/` and, when relevant, the README. Do not leave those changes only in local working directories such as `specs/` or `.hpilot/artifacts/`, because they are not part of the committed project history.
 
-To preview or publish the browser documentation site, use the sibling `cybervisor-docs/` project in the workspace: run `npm run sync` there after editing files in this `docs/` directory, then `npm run dev` or `npm run build`. When you add or rename a doc page, update the VitePress sidebar in `cybervisor-docs/.vitepress/config.mjs`. See `cybervisor-docs/README.md` for deploy steps.
+To preview or publish the browser documentation site, use the sibling `hpilot-docs/` project in the workspace: run `npm run sync` there after editing files in this `docs/` directory, then `npm run dev` or `npm run build`. When you add or rename a doc page, update the VitePress sidebar in `hpilot-docs/.vitepress/config.mjs`. See `hpilot-docs/README.md` for deploy steps.
 
 ```bash
 uv sync
@@ -24,7 +24,6 @@ uv run pytest
 The effort-passthrough work intentionally leaves these focused follow-ups:
 
 - classify Cursor missing-key failures only after the SDK exposes stable structured evidence;
-- classify Antigravity authentication only after its CLI contract stabilizes;
 - remove Antigravity's redundant result override after all consumers use the generic handle error channel;
 - replace the six-element stage-result tuple with a typed result object;
 - remove the dead, test-only stage usage helper.
@@ -86,19 +85,18 @@ See [Adding an Adapter](/contributing/adding-an-adapter.html) for the full maint
 ## Repository Layout
 
 ```text
-src/cybervisor/        Core CLI package (split into focused subpackages)
-  cli/                 CLI entry point (commands, parser, daemon/standalone adapters, sandbox launch/exec/prune/service adapters)
+src/hpilot/        Core CLI package (split into focused subpackages)
+  cli/                 CLI entry point (commands, parser, daemon/standalone adapters and settings import)
   client/              Endpoint-aware daemon WebSocket client (commands, connection, rendering, streaming)
-  pipeline/            Pipeline execution (runner, _execution, _continuation, _session_metadata, _cleanup, _interrupt, _routing, artifacts, contract)
+  pipeline/            Pipeline execution (runner, _agent_attempt, _command_attempt, _command_stage, _execution, _continuation, _pipeline_hooks, _session_metadata, _resume_reporting, _cleanup, _interrupt, _routing, artifacts, contract, and internal runtime/usage helpers)
   server/              Unix/TCP WebSocket daemon, stable lifecycle locks, conservative socket ownership, handlers, tasks, and cleanup
-  sandbox/             Linux filesystem sandbox (shared preparation, validated cleanup primitives, prune discovery/reporting/escalation, daemon and attach-based exec, mount policy, privileged helper, PID-1 supervisor, services)
   evaluation/          Context-driven contracts, verifier client, decisions, events, and reply evaluation
   adapters/            Harness adapter registry and tool-specific adapters (claude, codex, opencode, cursor, antigravity, mock)
     codex/             Codex SDK adapter (adapter, _handle, _sdk_wrapper, _app_helpers)
     claude/            Claude adapter (adapter, _handle, _sdk_wrapper, stream)
-    opencode/          OpenCode adapter (adapter, serve_transport, serve_client, stream)
+    opencode/          OpenCode V2 adapter (adapter, _preflight, _model_config, _model_selection, _permissions, _turn, serve_client, serve_transport, _serve_handle_base, _serve_continuation, _v2_events, stream, _owned_server, _usage, _native, _diagnostics, _probe_process, _serve_output, tool_mapping; see src/hpilot/adapters/opencode/README.md)
     cursor/            Cursor adapter (adapter, _handle, _sdk_wrapper, stream, tool_mapping)
-    antigravity/       agy command, preflight, NDJSON parser, and process handle
+    antigravity/       ACP client, capability probe, event translation, and process handle
     mock/              Mock adapter (adapter)
   config/              Configuration package (_types, _parsing, _stage_parsing; re-exports through __init__)
   cli.py, client.py,   Thin backward-compatible re-exports
@@ -106,9 +104,9 @@ src/cybervisor/        Core CLI package (split into focused subpackages)
   preflight.py         Dependency pre-check
   signals.py           Signal handler
   logging.py           Structured logging
-  init.py              Scaffold installer (`cybervisor init`)
-  doctor.py            Verifier readiness check (`cybervisor doctor`)
-  global_config.py     ~/.cybervisor/config.yaml loader
+  init.py              Scaffold installer (`hpilot init`)
+  doctor.py            Verifier readiness check (`hpilot doctor`)
+  global_config.py     ~/.hpilot/config.yaml loader
   skills.py            Project-local skill disable/restore
   upgrade.py           Background version-check
 assets/verifier/       Stage-completion verifier prompt assets
@@ -118,5 +116,5 @@ tests/                 Unit and integration coverage
 AGENTS.md              Symlink to constitution
 GEMINI.md              Symlink to AGENTS.md
 CLAUDE.md              Symlink to AGENTS.md
-.cybervisor/           Runtime state (instance.lock, daemon.lock, logs/, contracts/, artifacts/)
+.hpilot/           Runtime state (instance.lock, daemon.lock, logs/, contracts/, artifacts/)
 ```

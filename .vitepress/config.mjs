@@ -2,8 +2,8 @@ import { defineConfig } from "vitepress";
 import { withMermaid } from "vitepress-plugin-mermaid";
 
 export default withMermaid(defineConfig({
-  title: "Cybervisor",
-  description: "Autonomous AI development pipeline supervisor",
+  title: "hpilot",
+  description: "Harness Pilot runs and verifies multi-stage AI development pipelines",
   srcDir: "docs",
   cleanUrls: true,
 
@@ -41,10 +41,10 @@ export default withMermaid(defineConfig({
           { text: "Pipeline Authoring Guide", link: "/pipeline-authoring" },
           { text: "Runtime and Daemon (User Guide)", link: "/runtime-user" },
           { text: "Authenticated Workspace MCP Server", link: "/mcp-server" },
-          { text: "Updating cybervisor", link: "/updating" },
+          { text: "Updating hpilot", link: "/updating" },
           { text: "Shell Completions", link: "/completions" },
           { text: "Troubleshooting", link: "/troubleshooting/index" },
-          { text: "Testing and Sandbox", link: "/testing" },
+          { text: "Testing", link: "/testing" },
         ],
       },
       {
@@ -76,12 +76,12 @@ export default withMermaid(defineConfig({
     },
 
     socialLinks: [
-      { icon: "github", link: "https://github.com/crzidea/cybervisor" },
+      { icon: "github", link: "https://github.com/crzidea/hpilot" },
     ],
 
     editLink: {
       pattern:
-        "https://github.com/crzidea/cybervisor/edit/main/docs/:path",
+        "https://github.com/crzidea/hpilot/edit/main/docs/:path",
       text: "Edit this page on GitHub",
     },
   },

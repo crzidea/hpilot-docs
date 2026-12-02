@@ -1,47 +1,50 @@
 ---
-title: Updating `cybervisor`
+title: Updating `hpilot`
 ---
 
-# Updating `cybervisor`
+# Updating `hpilot`
 
 > **Audience: Users** — Pipeline operators upgrading installations.
 
-Use the update path that matches how `cybervisor` was installed.
+Use the update path that matches how `hpilot` was installed.
 
-## Automatic Background Upgrades
+## Import from Cybervisor
 
-When you run `cybervisor run`, `cybervisor serve`, or `cybervisor sandbox`, cybervisor automatically checks PyPI for a newer version in a background thread. If a newer version is found, it logs an info-level notice suggesting the manual upgrade command. No pip subprocess is spawned — the upgrade takes effect on the **next** run.
+Run the importer before `hpilot init` in each project you want to move. Keep both `.cybervisor/` and `.hpilot/` in your project’s Git ignore rules if you store credentials there. The importer reads account settings in `~/.cybervisor/config.yaml`, project settings in `.cybervisor/config.yaml`, the `cybervisor.yaml` pipeline, and local usage history. It skips missing sources and existing destinations, so you can import a second project without replacing your account settings.
+
+```bash
+hpilot import-cybervisor --workspace /path/to/project --dry-run
+hpilot import-cybervisor --workspace /path/to/project
+```
+
+Omit `--workspace` to use the current directory. The destination files are `~/.hpilot/config.yaml`, `.hpilot/config.yaml`, `hpilot.yaml`, and `~/.hpilot/usage.sqlite3`. The importer honors `CYBERVISOR_USAGE_DB` for the old database and `HPILOT_USAGE_DB` for the new one. It copies a consistent SQLite snapshot and creates private files. The originals, logs, artifacts, backups, and session records stay in their existing locations.
+
+The imported pipeline uses hpilot paths and environment variables. Its top-level `sandbox` block is removed. Review the reported hook or command locations and update any external scripts that use `CYBERVISOR_*` variables. Replace any workflows that depended on disposable filesystem writes. Use `hpilot serve` for a daemon running directly in the workspace. Run `hpilot validate` from the project to check its imported pipeline.
+
+## Background update checks
+
+`hpilot run` and `hpilot serve` check PyPI for newer versions in the background. An available update appears as a notice in the logs.
 
 Example log output when an upgrade is available:
 ```
-Newer version available: X.Y.Z (current: A.B.C). Run `uv tool upgrade cybervisor` or `pip install --upgrade cybervisor` to update.
+Newer version available: X.Y.Z (current: A.B.C). Run `uv tool upgrade hpilot` or `pip install --upgrade hpilot` to update.
 ```
 
-Key behavior:
-- The check runs entirely in a daemon thread and never blocks the main process. Network timeouts (10 seconds) are swallowed silently.
-- For `sandbox`, the upgrade check runs before privileged filesystem setup; the daemon uses the same installed host version.
-- The current version is logged at startup as `cybervisor CLI X.Y.Z` for `run` and `cybervisor daemon X.Y.Z` for `serve`, including the daemon launched by `sandbox`.
-- To upgrade, run `uv tool upgrade cybervisor` (or `pip install --upgrade cybervisor`).
+## Update an installation
 
-## Release note: Linux filesystem sandbox cutover
-
-The Docker-image sandbox runtime was removed. `cybervisor sandbox` is now Linux-only and uses a private mount namespace, OverlayFS, and `chroot` against the installed host filesystem. The `--image`, `--no-pull`, `--name`, and `--group-add` flags and the published sandbox image pipeline were removed; update automation to use `--mount` persistence carve-outs and ensure privileged setup is available. `--docker` now exposes only the opt-in host Unix socket and can bypass filesystem write protection.
-
-## Update A Released Install
-
-If you installed `cybervisor` from PyPI with `uv tool install cybervisor`, upgrade it in place:
+Upgrade an installation managed by `uv` with:
 
 ```bash
-uv tool upgrade cybervisor
-cybervisor --version
+uv tool upgrade hpilot
+hpilot --version
 ```
 
-This keeps your existing global configuration in `~/.cybervisor/config.yaml`.
+This keeps your existing global configuration in `~/.hpilot/config.yaml`.
 
-If `cybervisor` is not installed yet, use:
+If `hpilot` is not installed yet, use:
 
 ```bash
-uv tool install cybervisor
+uv tool install git+https://github.com/crzidea/hpilot.git
 ```
 
 ## Update An Editable Local Install
@@ -50,7 +53,7 @@ If you installed from a local checkout for development, reinstall the tool from 
 
 ```bash
 uv tool install -e . --force
-cybervisor --version
+hpilot --version
 ```
 
 Then refresh the project environment if dependencies changed:
@@ -61,7 +64,7 @@ uv sync
 
 ## Migration: `protected_paths` → `read_only_paths`
 
-The top-level `protected_paths` key and the previous top-level `read_only_paths` key are no longer accepted in `cybervisor.yaml`. If your config contains either key, you will see a validation error with a migration hint at startup.
+The top-level `protected_paths` key and the previous top-level `read_only_paths` key are no longer accepted in `hpilot.yaml`. If your config contains either key, you will see a validation error with a migration hint at startup.
 
 To migrate, move `read_only_paths` (or `protected_paths`) from the top level into individual stage definitions:
 
@@ -90,7 +93,7 @@ The per-stage approach allows different write-protection patterns for different 
 
 ## Migration: `hook` → `verifier`
 
-The singular `hook` configuration key was renamed to `verifier`. Update any existing `cybervisor.yaml` before running the upgraded CLI:
+The singular `hook` configuration key was renamed to `verifier`. Update any existing `hpilot.yaml` before running the upgraded CLI:
 
 ```yaml
 # Before
@@ -100,6 +103,6 @@ hook: {}
 verifier: {}
 ```
 
-The plural `hooks` key still configures trusted `before_stage` and `after_stage` lifecycle commands in `cybervisor.yaml`. The active global configuration now accepts the same mapping as user-level defaults. Pipeline phase strings replace those defaults and phase-level `null` disables them. Verifier settings remain under `llm` in `~/.cybervisor/config.yaml`.
+The plural `hooks` key still configures trusted `before_stage` and `after_stage` lifecycle commands in `hpilot.yaml`. The active global configuration now accepts the same mapping as user-level defaults. Pipeline phase strings replace those defaults and phase-level `null` disables them. Verifier settings remain under `llm` in `~/.hpilot/config.yaml`.
 
-Older releases could leave `.cybervisor/hooks/`, `hook_config.json`, snapshot files, or `.cybervisor/hook-events.sock` behind. The current release does not create or migrate these files. If they remain from an older run, remove them manually after confirming no older Cybervisor process is using them.
+Older releases could leave `.hpilot/hooks/`, `hook_config.json`, snapshot files, or `.hpilot/hook-events.sock` behind. The current release does not create or migrate these files. If they remain from an older run, remove them manually after confirming no older hpilot process is using them.

@@ -6,28 +6,28 @@ title: Shell Completions
 
 > **Audience: Users** — Shell operators setting up autocompletion.
 
-cybervisor provides bash tab completion through two mechanisms: an `argcomplete`-based eval method (dynamic) and a static completion script (no dependencies).
+hpilot provides bash tab completion through two mechanisms: an `argcomplete`-based eval method (dynamic) and a static completion script (no dependencies).
 
 ## Eval-based completion (argcomplete)
 
 Requires the `argcomplete` optional dependency:
 
 ```bash
-uv tool install 'cybervisor[completions]'
-eval "$(register-python-argcomplete cybervisor)"
+uv tool install 'hpilot[completions] @ git+https://github.com/crzidea/hpilot.git'
+eval "$(register-python-argcomplete hpilot)"
 ```
 
-If cybervisor is already installed without the extra, reinstall with `uv tool install 'cybervisor[completions]'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
+If hpilot is already installed without the extra, reinstall with `uv tool install 'hpilot[completions] @ git+https://github.com/crzidea/hpilot.git'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
 
 ### What is dynamic
 
 When runtime data is available, the argcomplete integration completes:
 
-- **Harnesses** (`cybervisor use <TAB>`) — lists adapter registry names (e.g., `claude`, `mock`, `codex`)
-- **Stage names** (`--start-from`, `--end-after`, `--end-before`) — reads stage names from `cybervisor.yaml` in the current directory
-- **Document IDs** (`cybervisor docs <TAB>`) — lists available document identifiers
+- **Harnesses** (`hpilot use <TAB>`) — lists adapter registry names (e.g., `claude`, `mock`, `codex`)
+- **Stage names** (`--start-from`, `--end-after`, `--end-before`) — reads stage names from `hpilot.yaml` in the current directory
+- **Document IDs** (`hpilot docs <TAB>`) — lists available document identifiers
 
-When runtime data is unavailable (no `cybervisor.yaml` in cwd, or missing config), dynamic completers return no suggestions rather than erroring.
+When runtime data is unavailable (no `hpilot.yaml` in cwd, or missing config), dynamic completers return no suggestions rather than erroring.
 
 ### What is static
 
@@ -38,7 +38,7 @@ All subcommands, flags, and enum choices (e.g., `--template simple|speckit`, `co
 No additional dependencies required:
 
 ```bash
-source <(cybervisor completion bash)
+source <(hpilot completion bash)
 ```
 
 To persist across shell sessions, add the `source` line to `~/.bashrc`.

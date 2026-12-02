@@ -6,27 +6,27 @@ title: Pipeline Authoring Guide
 
 > **Audience: Users** — Pipeline authors designing stages, contracts, and routing.
 
-## I. Hard Rules (Enforced by `cybervisor validate`)
+## I. Hard Rules (Enforced by `hpilot validate`)
 
 These constraints are non-negotiable and will block execution if violated:
 
 1.  **One Executor:** Each stage is either an harness-backed stage or a command stage. Use `prompt` for agent instructions or `command` for a trusted shell command, never both. `prompt` is the preferred alias for the legacy `prompt_template` spelling. Defining both prompt spellings is also invalid, even if either value is null.
-2.  **Contract Routing:** Stages with a `contract` must define `contract.routes` and must not define a top-level `next_stage`. Every route target must match a configured stage. Run `cybervisor validate` before execution.
+2.  **Contract Routing:** Stages with a `contract` must define `contract.routes` and must not define a top-level `next_stage`. Every route target must match a configured stage. Run `hpilot validate` before execution.
 3.  **Local Contract Validation:** Contract-enabled stages are validated locally from their YAML artifact. A valid recognized `Status` drives routing without the verifier LLM. Invalid artifacts produce local repair guidance. Contract-only and command-only effective slices do not require `llm.api_key`; any effective non-contract agent stage does.
 4.  **Field Integrity:** Every injected field must be defined in `contract.fields` with a realistic example. `contract.field_definitions` also supports descriptions and one or more examples.
 5.  **Self-Referencing Routes:** A route back to the same stage should use `max_iterations` and `max_iterations_next_stage` to prevent unbounded loops.
 6.  **Tracked Documentation:** Copy durable usage and workflow guidance into tracked files under `docs/` and, when relevant, `README.md`. Do not leave guidance only in ignored directories.
 7.  **No Route Instructions in `prompt`:** Contract guidance is appended automatically after the rendered prompt and injection appendix. Do not author route instructions, artifact emit directives, or judgment directives in `prompt`. Behavioral constraints may refer to a status, such as prohibiting `APPROVED` after the stage edits files.
 8.  **Contract Artifact Status Key:** Contract artifacts must use capitalized `Status`. Lowercase `status` is rejected.
-9.  **Recoverable Artifact Errors:** Missing artifacts, unexpected fields (any extra top-level key beyond `Status`, declared contract fields, and `Completed Tasks`, regardless of value type or emptiness), invalid statuses, and missing required fields return `CORRECTION REQUIRED` guidance so the agent can repair the artifact. Invalid YAML and non-mapping artifact content remain non-recoverable.
-10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. Cybervisor uses stage names in generated artifact and log paths.
+9.  **Artifact corrections.** When a contract artifact is missing or invalid, the correction names the artifact path and tells the agent how to write a valid result. For a readable YAML mapping, hpilot reports the task, status, and field issues it can identify together. Only fields required by the selected route belong alongside `Status` and, when configured, `Completed Tasks`.
+10. **Safe Stage Names:** Stage names may contain normal text and spaces, but must not be `.` or `..` and must not contain path separators or control characters. hpilot uses stage names in generated artifact and log paths.
 11. **Contract Schema:** A stage `contract` accepts only `fields`, `field_definitions`, `field_descriptions`, `required_tasks`, and `routes`; unknown keys are rejected at load time with a message naming the offending field(s).
 
 ## Pipeline-wide instructions
 
-For an agent stage, `max_retries` is the total budget of completed agent turns in one stage visit. The first turn and every in-session continuation each use one slot; a failed launch before a completed turn also uses one slot. Once the budget is exhausted, Cybervisor reports the stage failure without sending another repair prompt. A new routed visit follows the stage's existing retry-counter rules.
+For an agent stage, `max_retries` is the total budget of completed agent turns in one stage visit. The first turn and every in-session continuation each use one slot; a failed launch before a completed turn also uses one slot. Once the budget is exhausted, hpilot reports the stage failure without sending another repair prompt. A new routed visit follows the stage's existing retry-counter rules.
 
-When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. Cybervisor prepends the resulting `<instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, Cybervisor-only scope, diagnostics, and the distinction between advisory instructions and write enforcement.
+When the same short execution-context rule belongs in every harness-backed stage prompt, define the optional top-level `instructions` string once instead of duplicating it in each stage. hpilot prepends the resulting `<instructions>` block to every stage attempt and routed revisit while preserving each stage's authored `prompt`; literal `command` stages are unchanged. See [Global Instructions: `instructions`](configuration.md#global-instructions-instructions) for normalization, canonical prompt ordering, retry behavior, hpilot-only scope, diagnostics, and the distinction between advisory instructions and write enforcement.
 
 ## Command stages
 
@@ -61,22 +61,22 @@ Literal braces must be doubled. For example, write <code v-pre>awk '{{print $1}}
 | `keep_artifacts` | Rejected; post-run contract enforcement does not apply. |
 | `read_only_paths` | Rejected; commands may write workspace files. |
 
-Exit zero succeeds. Non-zero exits and start or placeholder-rendering failures use the normal retry cap. Combined stdout and stderr are stored without rewriting in `.cybervisor/logs/stages/<stage>.jsonl` and mirrored to stderr with stage and command attribution. A command-only effective slice needs no objective, coding agent, agent executable, or verifier API key.
+Exit zero succeeds. Non-zero exits and start or placeholder-rendering failures use the normal retry cap. Combined stdout and stderr are stored without rewriting in `.hpilot/logs/stages/<stage>.jsonl` and mirrored to stderr with stage and command attribution. A command-only effective slice needs no objective, coding agent, agent executable, or verifier API key.
 
-Command stages cannot participate in routing cycles. Unlike harness-backed stages, they cannot declare `max_iterations`, so Cybervisor rejects direct and indirect command-stage cycles while loading the pipeline.
+Command stages cannot participate in routing cycles. Unlike harness-backed stages, they cannot declare `max_iterations`, so hpilot rejects direct and indirect command-stage cycles while loading the pipeline.
 
 ## Pipeline lifecycle hooks
 
 Use the active global configuration for user- or machine-level preparation, telemetry, or reporting shared across workspaces:
 
 ```yaml
-# ~/.cybervisor/config.yaml or .cybervisor/config.yaml
+# ~/.hpilot/config.yaml or .hpilot/config.yaml
 hooks:
   before_stage: scripts/lifecycle.sh
   after_stage: scripts/lifecycle.sh
 ```
 
-Use root-level plural `hooks` in `cybervisor.yaml` only when the pipeline needs to replace or disable a global phase:
+Use root-level plural `hooks` in `hpilot.yaml` only when the pipeline needs to replace or disable a global phase:
 
 ```yaml
 hooks:
@@ -90,7 +90,7 @@ stages:
 
 An omitted pipeline phase inherits its global command, a pipeline string replaces it, and a phase-level `null` disables it. An omitted, empty, or whole-mapping `null` pipeline section inherits both phases. Global and pipeline commands never run as an automatic chain.
 
-The plural name is distinct from the singular `verifier` mapping. A lifecycle field under an individual stage is rejected. Put conditional logic inside the script when only selected stages need an action. Each hook value is a literal shell command: Cybervisor does not render placeholders or otherwise interpret braces in it.
+The plural name is distinct from the singular `verifier` mapping. A lifecycle field under an individual stage is rejected. Put conditional logic inside the script when only selected stages need an action. Each hook value is a literal shell command: hpilot does not render placeholders or otherwise interpret braces in it.
 
 ```mermaid
 flowchart TD
@@ -110,15 +110,15 @@ flowchart TD
     M -->|failure| F
 ```
 
-The commands run from the pipeline workspace on every retry and routed revisit. Attempt numbers are one-based within a visit. Iteration numbers are one-based across visits, and retries keep the same iteration number. Cybervisor reloads global defaults and resolves one immutable pair before each attempt. An edit during an attempt cannot change that attempt's after hook; the edit applies at the next attempt boundary.
+The commands run from the pipeline workspace on every retry and routed revisit. Attempt numbers are one-based within a visit. Iteration numbers are one-based across visits, and retries keep the same iteration number. hpilot reloads global defaults and resolves one immutable pair before each attempt. An edit during an attempt cannot change that attempt's after hook; the edit applies at the next attempt boundary.
 
 Both phases define all of these variables:
 
-- `CYBERVISOR_HOOK_PHASE`, `CYBERVISOR_STAGE_NAME`, and `CYBERVISOR_STAGE_EXECUTOR`
-- `CYBERVISOR_STAGE_ATTEMPT`, `CYBERVISOR_STAGE_MAX_RETRIES`, `CYBERVISOR_STAGE_ITERATION`, and `CYBERVISOR_STAGE_MAX_ITERATIONS`
-- `CYBERVISOR_STAGE_SUCCESS`, `CYBERVISOR_STAGE_EXIT_CODE`, and `CYBERVISOR_STAGE_ERROR`
-- `CYBERVISOR_WORKSPACE_ROOT` and `CYBERVISOR_OBJECTIVE`
-- `CYBERVISOR_ROUTED_CONTEXT_JSON`
+- `HPILOT_HOOK_PHASE`, `HPILOT_STAGE_NAME`, and `HPILOT_STAGE_EXECUTOR`
+- `HPILOT_STAGE_ATTEMPT`, `HPILOT_STAGE_MAX_RETRIES`, `HPILOT_STAGE_ITERATION`, and `HPILOT_STAGE_MAX_ITERATIONS`
+- `HPILOT_STAGE_SUCCESS`, `HPILOT_STAGE_EXIT_CODE`, and `HPILOT_STAGE_ERROR`
+- `HPILOT_WORKSPACE_ROOT` and `HPILOT_OBJECTIVE`
+- `HPILOT_ROUTED_CONTEXT_JSON`
 
 Before-hook success, exit, and error values are empty. After-hook success is `true` or `false`; exit and error are empty when unavailable. The objective is the rendered stage prompt or objective text. Routed context is exposed as one JSON object whose keys are routed names and whose values are strings. An empty routed context is `{}`. The JSON preserves non-ASCII text and key insertion order.
 
@@ -150,10 +150,10 @@ Read the metadata in the script:
 #!/usr/bin/env bash
 set -euo pipefail
 
-stage_name="${CYBERVISOR_STAGE_NAME}"
-stage_success="${CYBERVISOR_STAGE_SUCCESS}"
+stage_name="${HPILOT_STAGE_NAME}"
+stage_success="${HPILOT_STAGE_SUCCESS}"
 
-if [[ "${CYBERVISOR_HOOK_PHASE}" == "before_stage" ]]; then
+if [[ "${HPILOT_HOOK_PHASE}" == "before_stage" ]]; then
   printf 'starting %s\n' "${stage_name}"
 else
   printf 'finished %s (success=%s)\n' "${stage_name}" "${stage_success}"
@@ -229,31 +229,25 @@ stages:
           ignore_max_iterations: true
 ```
 
-### Rendered Concept for the Agent
-For the configuration above, Cybervisor renders guidance like this:
+### What the agent receives
 
-````text
-Write `.cybervisor/contracts/artifacts/Review Spec.yaml` as YAML.
+The guidance tells the agent to finish the review and its required checks, then write `.hpilot/contracts/artifacts/Review Spec.yaml`. The status table shows how the review outcome determines the required fields and the next stage.
 
-If `Status` is `PLANNING_READY`, write:
-```yaml
-Status: PLANNING_READY
-Approved Specification: |
-  Build an approval workflow that lets reviewers accept or reject submissions with visible status history.
-```
+| Status | Meaning | Required route fields | Next stage |
+|---|---|---|---|
+| `PLANNING_READY` | Specification is complete enough for planning. | `Approved Specification` | `Plan` |
+| `CHANGES_MADE` | This review run edited the specification and another review pass is required. | None | `Review Spec` |
+| `REPLAN_REQUIRED` | The specification requires broader replanning instead of another review pass. | `Replanning Reason` | `Plan` |
 
-If `Status` is `CHANGES_MADE`, write:
-```yaml
-Status: CHANGES_MADE
-```
+Each status has a complete YAML example using the exact field names from the contract. For example, a review that selects `REPLAN_REQUIRED` writes its reason alongside the status.
 
-If `Status` is `REPLAN_REQUIRED`, write:
 ```yaml
 Status: REPLAN_REQUIRED
 Replanning Reason: |
   The requested workflow conflicts with the approved product scope and requires a new plan.
 ```
-````
+
+Run `hpilot validate --show-guidance` to preview the full guidance for your configuration.
 
 ### Contract route fields {#contract-route-fields}
 
@@ -264,7 +258,7 @@ Replanning Reason: |
 | `injections` | `list[str]` | No | Contract fields to promote into the selected target stage's latest routed context. Default `[]`. |
 | `ignore_max_iterations` | `bool` | No | When `true`, prevents `max_iterations_next_stage` from replacing this route on the limiting completion. Default `false`. |
 
-Nonempty injected fields appear after the target stage's authored prompt as a single `<handoff>` block headed `Messages from previous stage:`. Cybervisor retains their configured order, field headings, and text; it omits the block when the selected fields contain no messages. Template variables such as `{latest_contract_findings}` still expose the plain field value.
+Nonempty injected fields appear after the target stage's authored prompt as a single `<handoff>` block headed `Messages from previous stage:`. hpilot retains their configured order, field headings, and text; it omits the block when the selected fields contain no messages. Template variables such as `{latest_contract_findings}` still expose the plain field value.
 
 `ignore_max_iterations` accepts only a YAML boolean. Quoted strings and integers are rejected, as are unknown route keys. An ignoring route may target another stage or terminate, but it cannot route directly back to its containing stage because that would bypass the stage's maximum iteration limit indefinitely. The field is accepted but inert on a stage without `max_iterations`.
 
@@ -296,8 +290,7 @@ An ignoring route uses the complete normal-success path: injections are preserve
 
 **Behavior:**
 - `field_definitions` is parsed alongside `fields`. When both are present, `field_definitions` entries with richer dict values take precedence for description and example rendering.
-- String values are treated as descriptions only (no example is rendered for that field in the auto-injected guidance).
-- Dict values support `description` (string, required), `example` (string or value, optional), and `examples` (list of strings or values, optional). When `examples` is provided, all list items are rendered as separate example blocks in the guidance.
+- Descriptions explain what each field should contain. The example for a status uses the first configured example for each field on that route. Give every injected field a realistic example to pass strict validation.
 - Like `fields`, every field referenced in `injections` must have a corresponding entry in either `fields` or `field_definitions`.
 
 **Example:**
@@ -345,21 +338,21 @@ stages:
 - [ ] Contract stages do not define a top-level `next_stage`.
 - [ ] Early spec stages stay product-focused ("What/Why"), not technical ("How").
 - [ ] `speckit` non-draft stages explain how to use `.specify/scripts/bash/check-prerequisites.sh`.
-- [ ] Any lasting usage or specification guidance has been promoted into tracked docs instead of being left only in `specs/` or `.cybervisor/artifacts/`.
-- [ ] Config has been verified via `cybervisor validate --show-guidance`.
+- [ ] Any lasting usage or specification guidance has been promoted into tracked docs instead of being left only in `specs/` or `.hpilot/artifacts/`.
+- [ ] Config has been verified via `hpilot validate --show-guidance`.
 
 ## V. Anti-Patterns
 - **One stage doing everything:** A stage both reviewing and editing the same artifact without the "Self-Refining" pattern.
 - **Generic Injections:** Using `Summary` or `Details` instead of specific fields like `Findings` or `Required Changes`.
 - **Status Drift:** Renaming a route key without updating the `prompt` behavioral constraints that reference it. Auto-injected guidance eliminates drift for route descriptions and artifact-writing instructions, but authored status references must still be updated manually.
 - **Over-Injection:** Passing large doc bodies through artifacts in `speckit` repos instead of using script-based discovery.
-- **Unbounded self-refining loops:** A self-referencing stage that loops back to itself without a `max_iterations` cap. While `cybervisor validate` does not enforce iteration caps, unbounded loops risk exhausting retries and budget. Always add `max_iterations` (with `max_iterations_next_stage`) to stages that have self-referencing contract routes.
+- **Unbounded self-refining loops:** A self-referencing stage that loops back to itself without a `max_iterations` cap. While `hpilot validate` does not enforce iteration caps, unbounded loops risk exhausting retries and budget. Always add `max_iterations` (with `max_iterations_next_stage`) to stages that have self-referencing contract routes.
 
 ## VI. Stage Field Reference
 
 ### Per-Stage Harness, Model, Effort, and Goal Overrides {#stage_overrides}
 
-Harness-backed runtime settings are user-specific and live in the active global config, not in `cybervisor.yaml`. Use `stage_overrides` to set any subset of `harness`, `model`, `effort`, and Codex-only `goal` for a named stage, with an optional cumulative `iterations` mapping for progressive stage visits. An empty mapping is valid. Command stages bypass this resolution entirely. See the [Codex Harness Guide](agents/codex.md#native-persisted-goals) for goal setup and limits.
+Harness-backed runtime settings are user-specific and live in the active global config, not in `hpilot.yaml`. Use `stage_overrides` to set any subset of `harness`, `model`, `effort`, and Codex-only `goal` for a named stage, with an optional cumulative `iterations` mapping for progressive stage visits. An empty mapping is valid. Command stages bypass this resolution entirely. See the [Codex Harness Guide](agents/codex.md#native-persisted-goals) for goal setup and limits.
 
 ```yaml
 harness: claude
@@ -379,13 +372,13 @@ stage_overrides:
         effort: high
 ```
 
-Iteration thresholds are cumulative and use the stage's successful visit count: the example escalates the review model at iterations 2 and 4, inherits medium effort until iteration 4, and retains each selected value on later visits. Retries do not advance the schedule, command stages remain outside runtime resolution, and the active config still reloads at every attempt boundary. Resolution, strict threshold syntax, adapter switching, diagnostics, cumulative preflight, `cybervisor use` preservation, and legacy migration are in the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides).
+Iteration thresholds are cumulative and use the stage's successful visit count: the example escalates the review model at iterations 2 and 4, inherits medium effort until iteration 4, and retains each selected value on later visits. Retries do not advance the schedule, command stages remain outside runtime resolution, and the active config still reloads at every attempt boundary. Resolution, strict threshold syntax, adapter switching, diagnostics, cumulative preflight, `hpilot use` preservation, and legacy migration are in the [configuration reference](configuration.md#global-harness-and-per-stage-runtime-overrides).
 
 ### `backup_artifacts` {#backup_artifacts}
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `backup_artifacts` | `list[str]` | No | List of artifact file paths to copy to `.cybervisor/backups/<stage_name>/<timestamp>/` after the stage completes successfully. |
+| `backup_artifacts` | `list[str]` | No | List of artifact file paths to copy to `.hpilot/backups/<stage_name>/<timestamp>/` after the stage completes successfully. |
 
 **Behavior:**
 - A stage with `backup_artifacts: []` or without the field performs no backup.
@@ -393,7 +386,7 @@ Iteration thresholds are cumulative and use the stage's successful visit count: 
 - Paths must be relative children of the task workspace and must not contain `..`. Sources or backup destinations that resolve outside the workspace through symbolic links are skipped.
 - Relative paths are resolved against the task workspace at backup time.
 - Each successful stage completion creates a new timestamped backup directory (format: `YYYY-MM-DDTHH-MM-SS`, UTC). Previous backups are preserved — no overwrite.
-- `.cybervisor/backups/` is never wiped by the pipeline's artifact reset. `.cybervisor/artifacts/` cleanup is skipped when files are present, preserving pre-written or seeded artifacts across pipeline restarts.
+- `.hpilot/backups/` is never wiped by the pipeline's artifact reset. `.hpilot/artifacts/` cleanup is skipped when files are present, preserving pre-written or seeded artifacts across pipeline restarts.
 - Backup occurs only after successful stage completion (approved evaluation and valid artifact). Failures and retries do not trigger a backup.
 
 **Daemon-mode behavior:** Backup paths resolve against the submitting task's workspace, independently of the daemon process working directory.
@@ -405,8 +398,8 @@ Iteration thresholds are cumulative and use the stage's successful visit count: 
 stages:
   - name: Spec
     backup_artifacts:
-      - .cybervisor/artifacts/spec.md
-      - .cybervisor/artifacts/plan.md
+      - .hpilot/artifacts/spec.md
+      - .hpilot/artifacts/plan.md
 ```
 
 ### `keep_artifacts` {#keep_artifacts}
@@ -427,7 +420,7 @@ stages:
 ```json
 {
   "decision": "block",
-  "reason": "Required artifact(s) missing: .cybervisor/artifacts/plan.md, .cybervisor/artifacts/tasks.md. Recreate each file with its expected content before completing."
+  "reason": "Required artifact(s) missing: .hpilot/artifacts/plan.md, .hpilot/artifacts/tasks.md. Recreate each file with its expected content before completing."
 }
 ```
 
@@ -438,8 +431,8 @@ stages:
 stages:
   - name: Review Spec
     keep_artifacts:
-      - .cybervisor/artifacts/spec.md
-      - .cybervisor/artifacts/plan.md
+      - .hpilot/artifacts/spec.md
+      - .hpilot/artifacts/plan.md
     contract:
       fields:
         Findings:
@@ -476,15 +469,15 @@ stages:
 - If a path does not exist, it is skipped with a debug log. If deletion of an existing file fails, the attempt fails, both lifecycle hooks and the executor are skipped, and the normal retry policy applies.
 
 **Validation warnings:**
-- Config validation emits a warning when `.cybervisor/contracts/` (or any subpath) appears in `cleanup`, since that directory is managed by the existing contract artifact cleanup mechanism.
+- Config validation emits a warning when `.hpilot/contracts/` (or any subpath) appears in `cleanup`, since that directory is managed by the existing contract artifact cleanup mechanism.
 
 **Example:**
 ```yaml
 stages:
   - name: Implement
     cleanup:
-      - .cybervisor/artifacts
-      - .cybervisor/backups
+      - .hpilot/artifacts
+      - .hpilot/backups
 ```
 
 ### `max_iterations` {#max_iterations}
@@ -585,9 +578,9 @@ flowchart LR
     A[Author configures required_tasks] --> B[Guidance shows exact task strings]
     B --> C[Agent performs work]
     C --> D[Artifact lists Completed Tasks]
-    D --> E{Every required string present?}
-    E -- Yes --> F[Validate status and route normally]
-    E -- No --> G[Recoverable repair guidance]
+    D --> E{Tasks, status and fields valid?}
+    E -- Yes --> F[Follow the selected route]
+    E -- No --> G[Show remaining work and artifact corrections]
     G --> C
 ```
 
@@ -603,14 +596,14 @@ flowchart LR
 - When configured, the agent's contract artifact must include a `Completed Tasks` field containing a YAML list. Every configured task string must appear in that list (exact string match, any order).
 - Extra entries in `Completed Tasks` are allowed — only the configured tasks are required.
 - `Completed Tasks` is reserved contract evidence. It is never routed or injected into a downstream prompt.
-- Missing, malformed, or incomplete `Completed Tasks` lists produce recoverable errors with actionable guidance naming only the missing items.
+- For a partial list, the correction names each missing task in configuration order. If the field is absent or its value is not a list, the correction names all configured tasks.
 - Required-task validation applies to every status and coexists with route injections.
 - Shared evaluation and final pipeline validation enforce identical rules.
 - Contracts without `required_tasks` retain their current artifact shape and behavior.
 
-**Guidance rendering:** Generated contract guidance is enclosed in `<contract_guidance>` and `</contract_guidance>` delimiters to distinguish it from the preceding stage instructions. The enclosed instructions and YAML examples remain Markdown; the delimiters organize the prompt and do not change contract validation or routing. Initial contract guidance follows the original stage instructions and explicitly requires completing all stage work, passing required checks, and fixing known mistakes within the stage's scope before writing a truthful artifact. This applies even without `required_tasks` and preserves the original stage's responsibilities, including review and failure routing. When `required_tasks` is configured, the auto-injected contract guidance includes `Completed Tasks` in every status example and adds instructions warning the agent to list an item only after doing the work.
+The initial `<contract_guidance>` block starts with the stage work and lists each configured task on its own line. It directs the agent to finish the work, fix known mistakes within the stage's scope, and run the required checks before writing the artifact. Every status example includes the expected `Completed Tasks` list when tasks are configured.
 
-Contract correction prompts reference the original contract instructions instead of repeating the full schema and examples. They refer to the current work without inserting the configured stage name into the prose; the artifact path still identifies the required output. They place the validation issue before the work instructions and, for status errors, include the allowed statuses. These prompts direct the agent to resume the original stage goal, preserve completed work, finish remaining tasks and required checks first, and only then write a truthful artifact that records performed work. The artifact is not a substitute for stage work. A missing artifact can mean unfinished work, so retries require investigating blockers and continuing independent work that can advance the goal. They do not authorize fabricated completion evidence. If an external prerequisite remains unavailable after investigation and no further work can proceed, the agent reports the concrete blocker, attempted remedies, and unfinished work without claiming success; the existing retry limits still apply. Contract corrections and fresh and resumed stage retries explicitly instruct the agent not to stop until all stage work is complete, required checks pass, and all known mistakes are fixed. This requires verified completion without claiming that checks prove the absence of every possible defect.
+If the result needs correction, the agent receives the outstanding tasks first, followed by the artifact details it can fix in the same turn. For a missing or invalid `Status`, the status table shows the available outcomes and their fields. For a recognized status, the correction lists each missing, blank, or wrongly typed field in a table alongside its configured description and identifies any extra keys. Each correction includes a single `<contract_guidance>` block with the full writing instructions and YAML examples, including on a fresh or resumed retry. If an external prerequisite prevents further progress, the agent reports the blocker and remaining work.
 
 **Example:**
 ```yaml
@@ -644,15 +637,18 @@ Completed Tasks:
   - Pass ruff check
 ```
 
-**Repair guidance for incomplete list:** If the agent lists only `Write unit tests`, evaluation returns a block with:
+If the artifact lists only `Write unit tests`, the correction begins “You still have work to finish in this stage.” The agent sees the two outstanding tasks in their original wording.
 
-> The 'Completed Tasks' field is missing the following configured task(s): Pass mypy --strict, Pass ruff check. Continue the required work before listing them.
+- Pass mypy --strict
+- Pass ruff check
+
+If the same artifact also omits `Summary` under `IMPLEMENTATION_COMPLETE`, the correction includes a row for `Summary` with its description, “Implementation summary.” Once the agent has finished the work, it can write the complete result in one pass.
 
 ### `read_only_paths` {#read_only_paths}
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `read_only_paths` | `list[str]` | No | Per-stage list of glob patterns that harness-backed stages must not modify. Claude, Cursor, Codex, and Antigravity use Git-backed detect-only enforcement; OpenCode generates native permission deny rules in `OPENCODE_CONFIG_CONTENT`. The pipeline also tells the agent about protected paths in the stage prompt. When empty or absent, no adapter read-only enforcement is active. |
+| `read_only_paths` | `list[str]` | No | Per-stage list of glob patterns that harness-backed stages must not modify. Claude, Cursor, Codex, and Antigravity use Git-backed detect-only enforcement; OpenCode enforces ordered native and session permission rules plus programmatic MCP write admission through a process-local configuration overlay. The pipeline also tells the agent about protected paths in the stage prompt. When empty or absent, no adapter read-only enforcement is active. |
 
 **Behavior:**
 - `read_only_paths: []` (empty list) or absent — no write protection for that stage, and no read-only section is appended to the prompt. Adapter-level read-only enforcement is skipped.
@@ -660,13 +656,13 @@ Completed Tasks:
 - Git-backed detection protects matching Git-visible working-tree files but excludes Git administration and ignored paths. A broad pattern such as `service/**` therefore protects visible files under the service working tree without inspecting `.git/FETCH_HEAD`, refs, indexes, objects, or locks. Use a read-only mount or disposable checkout when those paths must be immutable.
 - Patterns are resolved relative to the workspace root and matched using path-segment glob semantics. `*` matches within one path segment, while `**` matches zero or more path segments. For example, `src/*.py` matches `src/foo.py`, `src/**/*.py` also matches `src/sub/bar.py`, and `src/**` matches everything under `src/`.
 - Each entry must be a non-empty, relative path string. Absolute paths and paths containing `..` are rejected at config validation time.
-- Each adapter enforces read-only protection through its own mechanism (Git-backed change detection or native permission deny rules).
+- Each adapter enforces read-only protection through its own mechanism (Git-backed change detection or native permission rules plus MCP write admission).
 - Post-run verifier evaluation is independent of `read_only_paths`.
 - If a `read_only_paths` pattern matches a `keep_artifacts` entry for the same stage, a warning is emitted at config validation time.
 
-**Prompt injection:** When a stage has non-empty `read_only_paths`, the pipeline runner appends a read-only-paths section to the assembled stage prompt. This section lists each protected pattern and instructs the agent not to modify files matching those paths. The section is inserted after the injection appendix (if any) and before contract guidance, following the established append-only pattern. This provides defense-in-depth: the agent receives upfront guidance about protected paths, reducing wasted tool-call budget on blocked or detected writes, while runtime enforcement continues to enforce the constraint.
+When a stage lists protected paths, hpilot adds a `<read_only_paths>` block after the stage prompt and any `<handoff>`. The block tells the agent to leave matching files untouched and lists each pattern on its own line. Any retry feedback and contract guidance follow the closing tag.
 
-**Event logging:** Post-run verifier and contract events are recorded in `.cybervisor/logs/evaluation-events.jsonl`. Adapter stage logs contain read-only enforcement failures.
+**Event logging:** Post-run verifier and contract events are recorded in `.hpilot/logs/evaluation-events.jsonl`. Adapter stage logs contain read-only enforcement failures.
 
 **Example:**
 ```yaml
@@ -679,4 +675,4 @@ stages:
       - "tests/**"
 ```
 
-Runtime lifecycle details such as post-run evaluation, logs, signals, and single-instance enforcement are documented in [Runtime and Daemon — Developer Reference](/runtime-internals.html), not in this authoring guide, because they are built-in runtime mechanics rather than `cybervisor.yaml` authoring concerns.
+Runtime lifecycle details such as post-run evaluation, logs, signals, and single-instance enforcement are documented in [Runtime and Daemon — Developer Reference](/runtime-internals.html), not in this authoring guide, because they are built-in runtime mechanics rather than `hpilot.yaml` authoring concerns.

@@ -1,12 +1,12 @@
-name = "cybervisor-docs"
+name = "hpilot-docs"
 compatibility_date = "2025-04-01"
 
 [assets]
 directory = ".vitepress/dist"
 html_handling = "auto-trailing-slash"
 
-# Production route for docs.cybervisor.ai
+# Example custom domain
 # Uncomment and configure after DNS and Cloudflare zone ownership are confirmed:
 # [[routes]]
-# pattern = "docs.cybervisor.ai/*"
-# zone_name = "cybervisor.ai"
+# pattern = "docs.example.com/*"
+# zone_name = "example.com"

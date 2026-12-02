@@ -1,8 +1,8 @@
 {
-  "name": "cybervisor-docs",
+  "name": "hpilot-docs",
   "version": "0.1.0",
   "private": true,
-  "description": "Static documentation site for cybervisor, built with VitePress and deployed to Cloudflare Workers Static Assets",
+  "description": "Static documentation site for hpilot, built with VitePress and deployed to Cloudflare Workers Static Assets",
   "scripts": {
     "sync": "node scripts/sync-docs.js",
     "dev": "vitepress dev",

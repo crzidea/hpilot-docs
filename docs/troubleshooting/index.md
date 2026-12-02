@@ -6,7 +6,7 @@ title: Troubleshooting Index
 
 > **Audience: Users** — Pipeline operators encountering issues.
 
-This section provides troubleshooting guides for `cybervisor`. Choose a category below to find solutions to common issues:
+This section provides troubleshooting guides for `hpilot`. Choose a category below to find solutions to common issues:
 
 ## Troubleshooting Categories
 
@@ -25,5 +25,5 @@ If you are encountering issues specific to a harness or SDK, refer to its dedica
 - **[Claude Code Harness Guide](/agents/claude.html)**
 - **[Cursor Harness Guide](/agents/cursor.html)**
 - **[OpenCode Harness Guide](/agents/opencode.html)**
-- **[Antigravity Harness Guide](/agents/antigravity.html)** Missing or old `agy`, interactive login, headless status failures, retry continuation, and cancellation.
+- **[Antigravity Harness Guide](/agents/antigravity.html)** Missing or old `agy`, interactive login, ACP initialization or turn failures, retry continuation, and cancellation.
 - **[Codex Harness Guide](/agents/codex.html)**

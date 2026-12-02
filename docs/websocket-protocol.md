@@ -1,12 +1,12 @@
 ---
-title: WebSocket Protocol — Cybervisor Daemon Mode
+title: WebSocket Protocol — hpilot Daemon Mode
 ---
 
-# WebSocket Protocol — Cybervisor Daemon Mode
+# WebSocket Protocol — hpilot Daemon Mode
 
 > **Audience: Developers** — Systems integrators building WebSocket clients against the daemon.
 
-**Protocol Version:** 1.0 (pong `tasks` extension: v2 — includes `cwd`, `end_stage`, `end_before` per-task fields) **Transport:** WebSocket (text frames carrying JSON) **Default Endpoint:** workspace-local Unix socket `.cybervisor/run/daemon.sock` (explicit TCP remains supported)
+**Protocol Version:** 1.0 (pong `tasks` extension: v2 — includes `cwd`, `end_stage`, `end_before` per-task fields) **Transport:** WebSocket (text frames carrying JSON) **Default Endpoint:** workspace-local Unix socket `.hpilot/run/daemon.sock` (explicit TCP remains supported)
 
 All messages are JSON objects. The server never sends messages to a client that has no active task. Each message carries a `type` field that determines its structure.
 
@@ -33,7 +33,7 @@ Every message includes:
   "type": "run",
   "prompt": "Implement feature X for the auth module",
   "cwd": "/workspace/project",
-  "config": "cybervisor.yaml",
+  "config": "hpilot.yaml",
   "start_stage": null,
   "end_stage": null,
   "end_before": null,
@@ -45,8 +45,8 @@ Every message includes:
 | Field | Required | Description |
 |-------|----------|-------------|
 | `prompt` | Conditional | Task description / objective. Required when any stage in the effective slice uses `{objective}` in its `prompt_template`; optional when every stage has a self-contained `prompt_template` (config-driven promptless execution). Omit or pass an empty string for promptless runs. |
-| `cwd` | Yes | Absolute path of the client's working directory; used to resolve workspace-local `.cybervisor/config.yaml` for per-task config reload |
-| `config` | No | Non-empty workspace-relative path to cybervisor.yaml (default: `cybervisor.yaml`); absolute paths and `..` segments are rejected |
+| `cwd` | Yes | Absolute path of the client's working directory; used to resolve workspace-local `.hpilot/config.yaml` for per-task config reload |
+| `config` | No | Non-empty workspace-relative path to hpilot.yaml (default: `hpilot.yaml`); absolute paths and `..` segments are rejected |
 | `start_stage` | No | Non-empty stage name to begin at (default: first stage); must match a stage name in the resolved config |
 | `end_stage` | No | Non-empty stage name to stop after; the named stage is executed, then the pipeline stops; must match a stage name in the resolved config; mutually exclusive with `end_before`; updatable mid-run via `set_stop_stage` |
 | `end_before` | No | Non-empty stage name to stop before; must match a stage name in the resolved config; mutually exclusive with `end_stage` |
@@ -279,7 +279,7 @@ The daemon forwards the same human-readable task diagnostics shown by standalone
 }
 ```
 
-`halted_at_end_stage` is optional. It is present when a submit-time boundary or an operator's `cybervisor end --after/--before` update halted a task. The value is the reached stop target, allowing a batch client to retain the current plan and stop before submitting later plans.
+`halted_at_end_stage` is optional. It is present when a submit-time boundary or an operator's `hpilot end --after/--before` update halted a task. The value is the reached stop target, allowing a batch client to retain the current plan and stop before submitting later plans.
 
 `operator_end_after` and `operator_end_before` are optional, mutually exclusive additive fields. A successful completion includes the active operator-updated boundary so a batch client can roll an unconsumed boundary into the next daemon task. This matters when the current task completed naturally because it had already passed the requested stage: the batch archives that completed plan, submits the next plan with the carried boundary, and lets the next task halt at the requested stage. Both fields are omitted for submit-time-only boundaries, cleared operator boundaries, failures, and completions without an operator end request.
 
@@ -451,7 +451,7 @@ This suite is intended to run in local development and CI/review. It exercises t
 
 ```
 Client → Server:
-{ "type": "run", "prompt": "build auth feature", "config": "cybervisor.yaml", "task_id": "abc" }
+{ "type": "run", "prompt": "build auth feature", "config": "hpilot.yaml", "task_id": "abc" }
 
 Server → Client:
 { "type": "run_accepted", "task_id": "abc", "timestamp": "..." }

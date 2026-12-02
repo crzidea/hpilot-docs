@@ -4,131 +4,114 @@ title: OpenCode Harness Guide
 
 # OpenCode Harness Guide
 
-> **Audience: Users** — Operators configuring or troubleshooting the OpenCode harness adapter.
+> **Audience: Users** — Operators configuring or troubleshooting the OpenCode harness.
 
-The OpenCode adapter enables `cybervisor` to use the OpenCode CLI as a pipeline agent. Unlike standard stdio/JSON-RPC adapters, it communicates over loopback HTTP via `opencode serve`. Each pipeline stage starts an isolated serve instance on an allocated port, runs a session, and shuts the server down upon completion. On retry, the adapter reuses the existing serve process and session instead of starting a new one, sending a continuation prompt that tells the agent to address the failure without restarting completed work.
+hpilot uses the current OpenCode V2 HTTP server as the existing `opencode` harness. Each stage owns an authenticated loopback server and a native session; it does not attach to your interactive OpenCode server. Compatible newer CLIs are accepted by capability checks, not an exact version pin. V1 HTTP compatibility and automatic migration of user configuration or plugins are not provided.
 
-Cybervisor accepts any normalized effort string and sends it unchanged as the native OpenCode `variant` on every serve message, including verifier and retry continuations. This makes the selected effort part of OpenCode's session and message metadata and lets OpenCode translate built-in variants into provider-specific reasoning options. Cybervisor also writes the value as `reasoningEffort` in the generated runtime configuration as a compatibility fallback for custom or provider-specific values that do not resolve to a built-in variant. The provider and selected model decide which values are valid. Where the fallback option is written depends on the resolved model:
+The [OpenCode V2 verification report](/opencode-v2-verification.html) records the real-provider checks for execution, permissions, continuation, cancellation, and native history.
 
-1. **Provider-qualified model** (for example `openai/gpt-5`): the option goes under that provider's model options, so only the selected model is affected.
-2. **Bare model name or no model**: there is no provider to key on, so the option goes under every agent's options in the generated config.
+## Setup
 
-The fallback option is never written at the top level of the config. The OpenCode config schema forbids unknown root keys, so a root-level `options` entry would make OpenCode reject the entire generated runtime configuration.
+1. Install a current [OpenCode CLI](https://opencode.ai/docs/) and configure a working provider using OpenCode's own setup. Provider authentication is separate from hpilot's verifier credentials.
+2. Install `uv` so `uvx` is on `PATH`. hpilot launches `uvx mcp-yieldshell`; missing, disabled, or failed yieldshell readiness stops the stage before model work. A genuinely pending cold startup has a bounded 120-second allowance and remains cancellable.
+3. Check the required native surfaces:
 
-Actual support remains provider dependent. A deterministic 4xx configuration rejection or configuration-evidenced serve startup failure ends the stage on its first attempt. Transient statuses such as 408, 409, 425, and 429 remain retryable. Serve startup output is continuously drained and its bounded tail is included in failure diagnostics.
+```bash
+opencode --version
+opencode serve --help
+opencode debug config --standalone >/dev/null
+uvx --version
+hpilot use opencode
+hpilot doctor
+```
 
----
+The CLI must support native ordered permissions, authenticated `/api/*` session APIs, and standalone client commands. `serve` itself is standalone: do **not** add `--standalone` to `opencode serve`. That flag belongs to client commands such as `debug config` and `session list`.
 
-## Configuration and Setup
+`hpilot doctor` checks configured verifier and harness prerequisites; successful doctor output is not a completed agent run. Contract-only stages do not need verifier credentials; non-contract agent stages also need `llm.api_key` in the active hpilot configuration.
 
-### Prerequisites
-- Requires the `opencode` CLI on `PATH`.
-- Serve mode must be supported (`opencode serve` must be available, requiring OpenCode v0.12.0 or later).
-- CLI check command: `opencode serve --help` (should exit with code 0).
-- Requires `uvx` on `PATH` (bundled with `uv`) for the yieldshell MCP server. If `uvx` cannot resolve `mcp-yieldshell`, the agent will have no shell tool available.
+## Model and effort
 
-### Model Configuration and Overrides
-- **Custom Stage Model:** If a `stage_overrides` entry supplies a model for an OpenCode stage, the adapter injects it through the `OPENCODE_CONFIG_CONTENT` environment variable.
-- **Default Resolution:** If no override is specified, the adapter automatically resolves and propagates the user's default OpenCode model from global and project config files. This ensures the daemon matches the interactive model instead of falling back to the default `opencode/big-pickle`.
-- **Note:** Cybervisor does **not** create or edit `./opencode.json` or `./cybervisor/opencode.json` in the workspace; all overrides are injected dynamically via environment variables.
+Use a provider-qualified native model, optionally with a variant: `provider/model#variant`. A stage override takes precedence over the configured OpenCode default. hpilot reads global/XDG, explicit `OPENCODE_CONFIG`, project JSON/JSONC, and inline settings without rewriting the original files. With no configured model, OpenCode's server default is resolved explicitly; an interactive TUI's last-used model is not a server configuration default.
 
-### Permission Enforcement
-Permissions are enforced natively via rules generated by Cybervisor and injected into `OPENCODE_CONFIG_CONTENT`.
-- Disallowed tools and protected writes (`read_only_paths`) are mapped to native `deny` rules.
-- Unrestricted actions are mapped to native `allow` rules.
-- **No interactive prompts:** The `"ask"` permission rules are stripped from the configuration because OpenCode serve mode does not support interactive prompt interception; keeping them would deadlock subagents.
-- Cybervisor does **not** run Git-backed change detection enforcement for OpenCode.
+```yaml
+# Active .hpilot/config.yaml or ~/.hpilot/config.yaml
+harness: opencode
+stage_overrides:
+  Implement:
+    model: your-provider/your-model
+    effort: your-advertised-variant
+```
 
-### File-Context Disabling
-To ensure the agent only receives context explicitly passed by the pipeline prompt/artifacts, Cybervisor disables OpenCode's automatic file-context ingestion:
-1. Empties the `instructions` array in the runtime config (prevents automatic file loads).
-2. Sets `OPENCODE_DISABLE_PROJECT_CONFIG=true` and `OPENCODE_DISABLE_CLAUDE_CODE=true` variables.
-3. Strips legacy `fileContext` and `contextPaths` keys from the configuration.
+Replace the placeholder values with a model and variant advertised by your provider. Effort maps to the native model variant on **every** turn, including verifier corrections and resumed retries. When both a `#variant` suffix on `model` and `effort` are configured, `effort` takes precedence. An effort-only override resolves the configured or server-default base model first. Models without advertised variants cannot accept an arbitrary effort value. Unknown models, providers, variants, malformed configuration, and a different effective model fail explicitly; hpilot does not silently keep another model or inject legacy `reasoningEffort` options.
 
----
+The runtime overlay is process-local, stored in a private temporary file and mirrored in `OPENCODE_CONFIG_CONTENT`. User configuration bytes remain unchanged on success, failure, and cancellation. Automatic context instructions are cleared, project/rule discovery is disabled for the child, and legacy `fileContext`/`contextPaths` keys are omitted from the overlay, while legacy `options`, `temperature`, or `top_p` keys inside `agent`/`agents` entries fail configuration validation explicitly; explicitly merged project model/provider settings are still available.
 
-## Stream Output
+## Unattended permissions and tools
 
-### Reasoning event handling
-OpenCode emits `part: reasoning` events during its internal chain-of-thought. Cybervisor suppresses these from stderr rendering — you will not see duplicate `part: reasoning` log lines. When reasoning text contains useful content, it is converted to a single `thinking:` event (not `reply:`, since reasoning is internal model reasoning, not a visible response). See [Runtime and Daemon (User Guide)](../runtime-user.md#live-stderr-output) for the full log format reference.
+hpilot generates native ordered permissions for the root, agents, and session. Autonomous allows and inherited ask-to-allow normalizations come **before** user denies and mandatory denies, so normalization never erases a deny.
 
-### Heartbeat and metadata event handling
-OpenCode serve emits `server.heartbeat` events on a regular interval and lifecycle events such as `message.updated` and `session.updated`. Every SSE event — including heartbeats and metadata — resets the message-idle activity timer. The timer detects server silence (a fully dead stream), not model progress. If all SSE events stop for the configured idle window (default 600 seconds, override via `CYBUPERVISOR_OPENCODE_IDLE_TIMEOUT`), the session is aborted and the stage attempt fails with an `idle_timeout_failed` event. The pipeline's normal retry-continuation policy then decides what happens next.
+- Built-in `shell` and `question` are denied; yieldshell provides managed-process tools instead of the built-in shell.
+- `disallowed_tools` aliases and `read_only_paths` produce native deny rules. OpenCode does not use hpilot's detect-after-write Git guard.
+- Native MCP file-write permissions do not contain the destination path. Known MCP `file_write`/`file_edit` requests are checked against the actual path and native edit permissions before an allow-once or reject reply. Protected writes are rejected while permitted writes still work.
+- Unknown permission requests reject autonomously with an explanatory message rather than waiting for a person or triggering fake cancellation; it is never treated as approval. Unexpected native execution interrupts fail the stage attempt cleanly instead of masquerading as user pipeline cancellation.
+- Conflicting provider/tool/MCP policies fail explicitly. Do not remove protections to hide a policy conflict.
 
-The adapter sends no timeout recovery prompt and performs no force-stop loop. A clean stream EOF (consumer thread exits without error) is treated identically to a silent timeout. SSE transport errors (peer close, connection reset) are detected promptly and handled distinctly from idle timeouts — the adapter attempts one reconnect before failing.
+This is tool/path enforcement, **not a security boundary**. Arbitrary commands available through yieldshell can write files; use filesystem-level isolation when that must be prevented.
 
-All events are still written to the per-stage JSON log under `.cybervisor/logs/stages/` so a reviewer can diagnose the last known adapter state.
+## Execution, progress, and recovery
 
----
+```mermaid
+flowchart TD
+    P[Capability and configuration checks] --> S[Owned authenticated loopback server]
+    S --> N[Create or load native session]
+    N --> E[Subscribe to scoped progress]
+    E --> A[Admit one prompt]
+    A --> O[Observe execution and inspect native result]
+    O --> V{Stage evaluation}
+    V -->|correction| E
+    V -->|approved| D[Stop owned server; retain native store]
+    O -->|stream disconnect| R[Bounded observation reconnect; no prompt replay]
+    R --> O
+    C[Cancel] --> I[Interrupt session and stop owned tree]
+```
+
+Completed replies, reasoning, and tool calls use hpilot's normal readable log format. Duplicate tool events are suppressed. Global heartbeats and events belonging to this session or its known children maintain the idle timer; unrelated session events do not. Raw stage events are credential-redacted before logging.
+
+A fully silent stream fails after the default 600-second idle window. Both clean EOF and stream errors trigger bounded observation recovery (up to three reconnects per turn), rather than pretending EOF is successful completion or waiting out the idle window. An accepted prompt is never resubmitted by transport recovery. If admission status cannot be established after transport loss, the stage reports uncertainty; inspect native history before retrying work with side effects.
+
+Cancellation uses the active task interface (`hpilot cancel <task-id>`) or Ctrl+C on an owned foreground run. hpilot interrupts the native turn, bypasses verifier/usage waits and failure keep-alive, and stops the server plus its verified descendants, including detached MCP children. It does not scan for other OpenCode sessions or stop your interactive server.
+
+## Retry and explicit resume
+
+Verifier corrections continue the same session. Recoverable stage retries reuse the live owned server when possible; after server death or a new invocation, a new owned server loads the persisted session from OpenCode's own store.
+
+```bash
+hpilot run "continue the task" --start-from Implement --resume
+# Or, for a daemon task:
+hpilot submit "continue the task" --start-from Implement --resume
+```
+
+Keep the same workspace, identity, XDG roots, stage, model, effort, and goal mode. hpilot checks `.hpilot/latest-session.json` and reports confirmed continuation or the reason for a fresh fallback. `--start-from` without `--resume` starts fresh. Missing native sessions fall back explicitly; authentication and transport failures do not silently discard history. Fresh explicit-resume fallback preserves the original metadata target. See [resumed-stage continuation](../runtime-user.md#resumed-stage-continuation) for shared match checks.
+
+## Usage and native history
+
+Usage is the per-attempt change in native cumulative root/child counters, not a sum of repeated stream events. OpenCode reasoning is included in canonical output; cache reads/writes remain separate. Missing values remain unavailable, including cancelled-turn usage. Native USD estimates are emitted with per-turn usage in the stage JSONL; they are not a provider invoice or a new cost column in `hpilot usage`.
+
+After the owned server stops, use the same environment to discover or export its exact identifier:
+
+```bash
+opencode session list --standalone --format json
+opencode session export --standalone <session-id> > /private/path/session.json
+```
+
+Exports contain transcript content. Keep them private. Native history resides in `${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db` with SQLite sidecars. Use the same account and XDG settings to discover and resume those sessions.
 
 ## Troubleshooting
 
-### OpenCode serve mode not available
-If cybervisor reports that `opencode serve` is not supported:
-- Verify your OpenCode version: `opencode serve --help` should exit with code 0. Serve mode requires OpenCode v0.12.0 or later.
-- If it fails, upgrade your OpenCode installation.
-- Verify `opencode` is on your `PATH`.
-
-### `opencode.json` appeared in the workspace after a Cybervisor run
-Cybervisor never writes or updates `opencode.json` inside the workspace; all overrides are injected via `OPENCODE_CONFIG_CONTENT`.
-- If a new `opencode.json` appears, it was likely created by the OpenCode CLI outside of Cybervisor (e.g. via direct interactive setup).
-- Remove the file if you do not want project-local settings. Cybervisor will still function using environment variable overrides.
-
-### OpenCode serve session hangs or times out
-- **Server Startup:** The adapter polls `/global/health` for 30 seconds after launching the serve process. If the server fails to become healthy, a clear error is raised. Subprocess crashes during initialization are caught immediately (the adapter exits with the crash code rather than waiting for the timeout).
-- **Dead Processes:** Crashes between turns within an active session are caught immediately to fail the turn fast.
-- **Long-running Commands:** Cybervisor disables the built-in `bash` tool and replaces it with the provider-defined tool registry discovered from the `yieldshell` MCP server. These managed-process tools let the agent start background commands, poll status, capture output, and terminate processes without blocking the session. While `POST /session/:id/message` is in flight, every SSE event resets the idle timeout. If all events stop for the configured window, the attempt fails.
-- **Idle Timeout Failure:** If no SSE activity arrives for the full idle window, the adapter aborts the session and fails the stage attempt with an `idle_timeout_failed` event and a clear duration-bearing error. No recovery prompt is sent and no force-stop loop runs. The pipeline's normal retry-continuation policy decides what happens next.
-- **Silent SSE Stream Termination:** If the `/event` SSE connection ends cleanly (EOF) without an exception, the consumer thread exits without recording an error. The adapter detects the dead consumer on every poll interval and routes the silent EOF through the idle-timeout failure path.
-- **SSE Transport Error (real network/protocol failure):** If the `/event` stream raises a real transport error (peer close, read failure, protocol error) while the message request is in flight, the adapter detects it on the next poll interval and logs a distinct `sse_transport_error` entry. It then attempts to reconnect the event stream before failing, so a transient transport blip does not abort work in progress. If reconnection fails, the stage errors immediately with the SSE cause.
-- **SSE Stream Reconnection:** The adapter checks whether the SSE consumer thread is still alive during transport errors. If the stream broke, the adapter reconnects the consumer to the `/event` endpoint. If reconnection also fails, the stage fails immediately with a clear error.
-
-### OpenCode serve permissions
-OpenCode enforces permissions through native deny rules in `OPENCODE_CONFIG_CONTENT`; it does not use protocol session modes or permission callbacks.
-
-### WARNING: "model override may not have been applied"
-You may see a WARNING log like:
-```
-OpenCode active model 'big-pickle' differs from requested model 'claude-sonnet-4-6'; model override may not have been applied
-```
-- **Cause:** The adapter requested a model override, but the serve session reported a different active model. This is due to known upstream bugs in OpenCode (#13644, #21556, #18620) where model selection is silently ignored.
-- **Resolution:** No local configuration can force OpenCode to apply the model override. The stage will run with OpenCode's active model.
-
----
-
-## Retry Continuation
-
-When a stage fails and Cybervisor retries it, the OpenCode adapter reuses the existing serve process and session instead of starting fresh. This preserves the agent's prior context so it can correct the failure without restarting completed work.
-
-### How it works
-1. On the first attempt, the adapter starts a new `opencode serve` process and creates a session.
-2. If the attempt fails, the adapter keeps the serve process and session alive instead of shutting them down.
-3. On retry, Cybervisor sends a continuation prompt to the existing session via the serve HTTP API. The session ID from the failed attempt is reused.
-4. If the serve process dies without configuration-rejection evidence or the session is unavailable, the adapter falls back to a fresh start and logs the reason. Configuration-evidenced death aborts without retry.
-
-### Fallback to fresh retry
-You may see a warning log like:
-```
-[Implement][opencode] retry continuation unavailable (serve_process_exited_with_code_1); falling back to fresh start
-```
-- **Cause:** The `opencode serve` process from the previous attempt is no longer running or the session is unavailable.
-- **Resolution:** For unexplained death, no action is needed: Cybervisor starts a new serve process and the retry counts toward `max_retries`. An explicit configuration diagnosis instead requires correcting the configured model, effort, or provider option before a later run.
-
-The `<fallback_reason>` is one of:
-- `serve_process_exited_with_code_<n>` — the prior serve subprocess has exited (the exit code is appended to the reason).
-- `serve_health_check_failed` — the serve process is still alive but its `/global/health` endpoint did not respond.
-
-### Distinguishing retry modes in logs
-- **`fresh`**: First attempt or adapter does not support continuation.
-- **`continued`**: Retry reuses a prior session.
-- **`fallback`**: Adapter supports continuation, but the prior session was unavailable; a fresh session was started instead.
-
----
-
-## Explicit `--resume` After a Previous Run
-
-OpenCode and Antigravity both support resuming persisted sessions across separate invocations, so the explicit `--resume` flow (combined with `--start-from`) can apply to either adapter. When the persisted session id from `.cybervisor/latest-session.json` is matched but the live continuation context is not reusable, the stage starts fresh and logs a `SessionResumeFallback` entry with a reason such as `persisted_continuation_unavailable` (OpenCode) or `conversation_unavailable` (Antigravity). The original persisted metadata is preserved so a later `--resume` attempt still points at the original session id. See [Resumed Stage Continuation (User Guide)](../runtime-user.md#resumed-stage-continuation) for the full flow, match checks, and `latest-session.json` write semantics.
-
-## Native session discovery
-
-Cybervisor uses stage-local OpenCode configuration without changing the normal OpenCode data store. Locate the exact `ses_*` identifier with `opencode session list --format json`. Validate addressability without printing transcript content by running `opencode export <session-id>` with output redirected, or continue it with `opencode --session <session-id>`.
+- **Missing CLI or capabilities:** Check the setup commands and upgrade OpenCode. An HTML response is not API readiness, even with HTTP 200. Do not substitute V1 routes or add `--standalone` to `serve`.
+- **Cold startup deadline:** Capability commands have a 60-second bound each; owned-server readiness and subsequent cold location initialization each allow 120 seconds. Temporary location-not-ready responses are retried without resubmitting an agent prompt. Inspect the redacted startup diagnostic and check package/network access on slow hosts. A readiness timeout is reported separately from a server that exited before cleanup.
+- **Owned-server authentication failure:** hpilot generates its own per-process password. Inherited old server username/password variables are ignored. Check for an incompatible CLI or a conflicting listener; do not paste passwords into logs.
+- **Provider/model/variant rejected:** Check OpenCode's provider authentication, enabled model catalog, and advertised variants. Correct the configuration and start a later run; deterministic configuration rejections are not retried repeatedly.
+- **Yieldshell unavailable or policy conflict:** Verify `uvx` and package/network access, and inspect your native tool/MCP policies. The stage stops rather than running without its required shell replacement.
+- **Lost stream or idle failure:** Inspect the last redacted events and `sse_transport_reconnected` / `idle_timeout_failed` entries under `.hpilot/logs/stages/`. Observation recovery never sends a recovery prompt.
+- **History missing:** Check the exact identifier and state-root environment with the standalone commands above. A new server alone is not a reason for fresh fallback. Missing listing/export evidence is unverified, not success inferred from hpilot metadata.
