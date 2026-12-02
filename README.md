@@ -62,19 +62,13 @@ The sync script automatically handles links that escape the docs tree:
 
 ### Deploy
 
+The `hpilot-docs` Worker serves the same site at [hpilot.cybervisor.cv](https://hpilot.cybervisor.cv/) and [hpilot.crzidea.com](https://hpilot.crzidea.com/).
+
+Cloudflare Workers Builds publishes pushes to `master` to both custom domains listed in `wrangler.toml`. To deploy from this checkout, run the following command.
+
 ```bash
 npm run deploy
 ```
-
-### Production Route: `docs.example.com`
-
-The Wrangler configuration includes a commented-out route for `docs.example.com`. This route is **not active** until you:
-
-1. Replace `example.com` with a domain you control in Cloudflare.
-2. Uncomment the `[[routes]]` section in `wrangler.toml`.
-3. Run `npm run deploy`.
-
-To customize the route before deployment, edit `wrangler.toml`.
 
 ## Architecture
 

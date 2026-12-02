@@ -25,11 +25,11 @@ Run `npm run sync` after changing canonical docs and commit the refreshed `docs/
 
 ## Documentation
 
-- `README.md`: First-run setup, sync workflow, link rewriting, Wrangler deploy, and optional custom domain.
+- `README.md` covers first-run setup, the sync workflow, link rewriting, Wrangler deployment, and the production domains.
 - `scripts/sync-docs.js`: Copies source docs, removes stale copies, rewrites cross-repo links, and copies `public/` assets into the site tree.
 
 ## Rules
 
 - Do not change canonical hpilot product documentation in `hpilot/docs/` unless the task requires it for site compatibility.
 - Keep deployment configuration inside this subproject; do not add root-level CI or Wrangler config.
-- Leave the example custom-domain route disabled in `wrangler.toml` until DNS and Cloudflare zone ownership are confirmed.
+- Maintain the production custom domains in `wrangler.toml`.
