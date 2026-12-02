@@ -19,7 +19,7 @@ title: Installation and Setup Troubleshooting
 echo $PATH | grep -q "\.local/bin" || echo 'Add export PATH="$HOME/.local/bin:$PATH" to your shell profile'
 
 # Reinstall and verify
-uv tool install git+https://github.com/crzidea/hpilot.git
+uv tool install hpilot
 hpilot --version
 ```
 

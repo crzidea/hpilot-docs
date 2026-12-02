@@ -44,7 +44,7 @@ This keeps your existing global configuration in `~/.hpilot/config.yaml`.
 If `hpilot` is not installed yet, use:
 
 ```bash
-uv tool install git+https://github.com/crzidea/hpilot.git
+uv tool install hpilot
 ```
 
 ## Update An Editable Local Install

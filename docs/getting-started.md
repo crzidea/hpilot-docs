@@ -15,7 +15,7 @@ This guide takes you from installation to your first autonomous pipeline run in 
 You need Python 3.11+ and `uv`:
 
 ```bash
-uv tool install git+https://github.com/crzidea/hpilot.git
+uv tool install hpilot
 hpilot --version
 ```
 
@@ -158,7 +158,7 @@ hpilot supports bash tab completion through two mechanisms:
 **Eval-based (dynamic, requires argcomplete):**
 
 ```bash
-uv tool install 'hpilot[completions] @ git+https://github.com/crzidea/hpilot.git'
+uv tool install 'hpilot[completions]'
 eval "$(register-python-argcomplete hpilot)"
 ```
 

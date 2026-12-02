@@ -13,11 +13,11 @@ hpilot provides bash tab completion through two mechanisms: an `argcomplete`-bas
 Requires the `argcomplete` optional dependency:
 
 ```bash
-uv tool install 'hpilot[completions] @ git+https://github.com/crzidea/hpilot.git'
+uv tool install 'hpilot[completions]'
 eval "$(register-python-argcomplete hpilot)"
 ```
 
-If hpilot is already installed without the extra, reinstall with `uv tool install 'hpilot[completions] @ git+https://github.com/crzidea/hpilot.git'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
+If hpilot is already installed without the extra, reinstall with `uv tool install 'hpilot[completions]'`. To persist across shell sessions, add the `eval` line to `~/.bashrc`.
 
 ### What is dynamic
 
